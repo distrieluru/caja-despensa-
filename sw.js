@@ -9,9 +9,14 @@ self.addEventListener('activate', (e) => {
   self.clients.claim();
 });
 self.addEventListener('fetch', (e) => {
-  // "reload" le dice al navegador: no uses tu caché HTTP, andá siempre a
-  // buscar la versión actual al servidor. Así la app instalada se actualiza
-  // sola, sin tener que desinstalar ni borrar datos del sitio a mano.
+  // Solo forzamos recarga en GET del mismo origen (index.html, manifest, etc.):
+  // no tocamos POST (Google Sheets / facturas) ni librerías/WASM de CDN para que se cacheen bien.
+  if (e.request.method !== 'GET') return;
+  try {
+    if (new URL(e.request.url).origin !== self.location.origin) return;
+  } catch (err) {
+    return;
+  }
   e.respondWith(
     fetch(e.request, { cache: 'reload' }).catch(() => fetch(e.request))
   );
