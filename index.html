@@ -1630,6 +1630,11 @@
     <div id="crExisteAviso" class="card" style="display:none; padding:10px 12px; margin-bottom:10px; background:var(--good-bg); color:var(--good); box-shadow:none; font-size:12.5px; font-weight:700;"></div>
     <div class="field"><label class="field-label">Nombre del producto</label><input type="text" id="crNombre" placeholder="Ej: Galletitas Oreo 118g" autocomplete="off"></div>
     <div class="row">
+      <div class="field grow"><label class="field-label">Calibre / detalle</label><input type="text" id="crSpecs" placeholder="Ej: Lata 354 ml, Paquete 500 g" autocomplete="off"></div>
+      <div class="field grow"><label class="field-label">Categoría (opcional)</label><input type="text" id="crCategoria" list="crCategoriasDl" placeholder="Ej: Almacén, Bebidas…"><datalist id="crCategoriasDl"></datalist></div>
+    </div>
+    <div class="field"><label class="field-label">Descripción (opcional)</label><input type="text" id="crDesc" placeholder="Marca, envase o detalle…" autocomplete="off"></div>
+    <div class="row">
       <div class="field grow"><label class="field-label">Costo (opcional)</label><input type="number" id="crCosto" placeholder="0" inputmode="decimal"></div>
       <div class="field" style="width:92px;"><label class="field-label">% ganancia</label><input type="number" id="crMargen" value="40" inputmode="decimal"></div>
       <div style="display:flex; align-items:flex-end; margin-bottom:12px;"><button type="button" class="btn btn-outline btn-sm" id="btnCrCalcPrecio" style="height:44px;">→ $</button></div>
@@ -1638,7 +1643,6 @@
       <div class="field grow"><label class="field-label">Precio de venta</label><input type="number" id="crPrecio" placeholder="0" inputmode="decimal"></div>
       <div class="field" style="width:110px;"><label class="field-label" id="crStockLbl">Stock</label><input type="number" id="crStock" value="1" inputmode="numeric" step="any"></div>
     </div>
-    <div class="field"><label class="field-label">Categoría (opcional)</label><input type="text" id="crCategoria" list="crCategoriasDl" placeholder="Ej: Almacén, Bebidas, Golosinas…"><datalist id="crCategoriasDl"></datalist></div>
     <button type="button" class="btn btn-good" id="btnCrGuardarYSiguiente">💾 Guardar y escanear siguiente</button>
     <div class="row" style="margin-top:8px;">
       <button type="button" class="btn btn-outline grow" id="btnCrGuardarYSalir">Guardar y terminar</button>
@@ -2043,7 +2047,7 @@
 <script src="https://cdnjs.cloudflare.com/ajax/libs/JsBarcode/3.11.6/JsBarcode.all.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
 <script>
-const APP_VERSION = '2026-12-23 · catálogo 96k y carga rápida';
+const APP_VERSION = '2026-12-23 · autocompleta descripción y calibre';
 /* ================= ESTADO / PERSISTENCIA ================= */
 /* ================= SINCRONIZACIÓN CON GOOGLE SHEETS ================= */
 /* Pegá acá la URL que te da Google Apps Script al hacer "Implementar > Nueva implementación".
@@ -2994,13 +2998,117 @@ function updateWeightLabels(){
 }
 document.getElementById('fProdByWeight').addEventListener('change', updateWeightLabels);
 
-/* ---- búsqueda de nombre/categoría/foto por código de barras (catálogo local 96k + 4 bases públicas) ---- */
+/* ---- extrae calibre (ej: "Lata 354 ml", "Paquete 500 g", "6 x 354 ml") y descripción limpia ---- */
+function extraerCalibreYDescripcion(nombre, marca, tamanioRaw, categoria, extraDesc){
+  const nom = String(nombre || '').trim();
+  const marRaw = String(marca || '').trim();
+  const mar = /^(sin marca|generico|genérico|s\/m|null|undefined)$/i.test(marRaw) ? '' : marRaw;
+  const tam = String(tamanioRaw || '').trim();
+  const cat = String(categoria || '').trim();
+  const combinado = (nom + ' ' + tam + ' ' + String(extraDesc || '')).replace(/,/g, '.');
+
+  const envases = [
+    [/(?:^|[\s.(/-])(lata|latas|lat\.?)(?=[\s.)/-]|$)/i, 'Lata'],
+    [/(?:^|[\s.(/-])(botella|bot\.?|pet)(?=[\s.)/-]|$)/i, 'Botella'],
+    [/(?:^|[\s.(/-])(sachet|sach\.?)(?=[\s.)/-]|$)/i, 'Sachet'],
+    [/(?:^|[\s.(/-])(doypack|doy\s*pack|doy\.?|dp)(?=[\s.)/-]|$)/i, 'Doypack'],
+    [/(?:^|[\s.(/-])(tetra\s*brik|tetra|brik|tet\.?)(?=[\s.)/-]|$)/i, 'Tetra'],
+    [/(?:^|[\s.(/-])(paquete|paq\.?|pq\.?)(?=[\s.)/-]|$)/i, 'Paquete'],
+    [/(?:^|[\s.(/-])(frasco|fco\.?)(?=[\s.)/-]|$)/i, 'Frasco'],
+    [/(?:^|[\s.(/-])(bidon|bidón|bid\.?)(?=[\s.)/-]|$)/i, 'Bidón'],
+    [/(?:^|[\s.(/-])(caja|caj\.?|estuche)(?=[\s.)/-]|$)/i, 'Caja'],
+    [/(?:^|[\s.(/-])(sobre|sob\.?)(?=[\s.)/-]|$)/i, 'Sobre'],
+    [/(?:^|[\s.(/-])(pote|pot\.?)(?=[\s.)/-]|$)/i, 'Pote'],
+    [/(?:^|[\s.(/-])(bolsa|bol\.?)(?=[\s.)/-]|$)/i, 'Bolsa'],
+    [/(?:^|[\s.(/-])(tableta|tab\.?)(?=[\s.)/-]|$)/i, 'Tableta'],
+    [/(?:^|[\s.(/-])(aerosol|aer\.?)(?=[\s.)/-]|$)/i, 'Aerosol'],
+    [/(?:^|[\s.(/-])(rollo|rollos)(?=[\s.)/-]|$)/i, 'Rollo'],
+    [/(?:^|[\s.(/-])(bandeja|bdj\.?)(?=[\s.)/-]|$)/i, 'Bandeja'],
+    [/(?:^|[\s.(/-])(pomo|tubo)(?=[\s.)/-]|$)/i, 'Pomo']
+  ];
+  let envase = '';
+  for(const [rx, lbl] of envases){
+    if(rx.test(combinado)){ envase = lbl; break; }
+  }
+
+  function fmtUnit(numStr, uRaw){
+    const n = parseFloat(numStr);
+    if(!n || isNaN(n)) return '';
+    const u = uRaw.toLowerCase();
+    let val = n, unit = u;
+    if(u==='grm' || u==='grs' || u==='gr' || u==='g') unit = 'g';
+    else if(u==='kg' || u==='kgr') unit = 'kg';
+    else if(u==='cc' || u==='ml'){
+      if(val >= 1000 && val % 1000 === 0){ val = val / 1000; unit = 'L'; }
+      else unit = 'ml';
+    } else if(u==='lt' || u==='lts' || u==='l') unit = 'L';
+    const numTxt = (val % 1 === 0) ? String(val) : String(Math.round(val * 100) / 100).replace('.', ',');
+    return numTxt + ' ' + unit;
+  }
+
+  let medida = '';
+  // 1) Multipack tipo "6 x 354 cc" o "30x70g"
+  const mPack = combinado.match(/\b(\d{1,3})\s*[xX×]\s*(\d+(?:\.\d+)?)\s*(kg|kgr|grs|grm|gr|g|ml|cc|lts|lt|l)(?=[^a-z]|$)/i);
+  if(mPack){
+    medida = mPack[1] + ' x ' + fmtUnit(mPack[2], mPack[3]);
+  } else {
+    // 2) Medida simple (peso o volumen)
+    const mSolo = combinado.match(/(\d+(?:\.\d+)?)\s*(kg|kgr|grs|grm|gr|g|ml|cc|lts|lt|l)(?=[^a-z]|$)/i);
+    if(mSolo){
+      medida = fmtUnit(mSolo[1], mSolo[2]);
+      const mMult = combinado.match(/\b(?:six\s*pack|pck[-\s]*(\d+)|pack\s*x?\s*(\d+)|(\d+)\s*(?:un|uni|unid|unidades|u)\b)/i);
+      let cantPack = 0;
+      if(mMult){
+        if(/six\s*pack/i.test(mMult[0])) cantPack = 6;
+        else cantPack = parseInt(mMult[1] || mMult[2] || mMult[3], 10) || 0;
+      }
+      if(cantPack > 1 && cantPack <= 100) medida = cantPack + ' x ' + medida;
+    } else {
+      // 3) Solo unidades (ej: "4 rollos", "12 un.") — ignorar "1 uni"
+      const mUn = combinado.match(/\b(\d{1,3})\s*(un|uni|unid|unidades|sobres|saquitos|rollos|panales|pañales|toallitas)\b/i);
+      if(mUn && parseInt(mUn[1], 10) > 1){
+        medida = mUn[1] + ' ' + (mUn[2].toLowerCase().startsWith('un') ? 'un.' : mUn[2].toLowerCase());
+      }
+    }
+  }
+
+  // Calibre / detalle (ej: "Lata 354 ml", "Paquete 500 g", "6 x 354 ml")
+  const envaseYaEnMedida = envase && medida && medida.toLowerCase().includes(envase.toLowerCase());
+  const specs = (envase && medida && !envaseYaEnMedida && !/^\d+\s*x\s/i.test(medida))
+    ? (envase + ' ' + medida)
+    : (medida || envase || '');
+
+  // Descripción limpia: marca + envase/detalle/categoría sin duplicar
+  const descParts = [];
+  const pushUniq = (v)=>{
+    const s = String(v||'').trim();
+    if(!s) return;
+    const low = s.toLowerCase();
+    if(descParts.some(p=>p.toLowerCase()===low || p.toLowerCase().includes(low))) return;
+    descParts.push(s);
+  };
+  if(mar) pushUniq(mar);
+  if(extraDesc){
+    String(extraDesc).split(/[·,]/).map(s=>s.trim()).filter(Boolean).slice(0, 2).forEach(pushUniq);
+  }
+  if(envase) pushUniq(envase);
+  if(cat) pushUniq(cat);
+  if(!descParts.length && nom){
+    const cleanNom = nom.replace(/\b\d+(?:[.,]\d+)?\s*(?:kg|kgr|grs|grm|gr|g|ml|cc|lts|lt|l)\b\.?/gi, '').replace(/\s+/g,' ').trim();
+    pushUniq(cleanNom || nom);
+  }
+  const desc = descParts.join(' · ').slice(0, 140);
+  return { specs, desc };
+}
+
+/* ---- búsqueda de nombre/descripción/calibre/foto por código de barras (catálogo local 96k + 4 bases públicas) ---- */
 async function buscarEnOpenFacts(code){
+  const fields = 'product_name_es,product_name,generic_name,brands,quantity,packaging,categories,image_front_url,image_url';
   const fuentes = [
-    { name:'OpenFoodFacts', url:`https://world.openfoodfacts.org/api/v2/product/${encodeURIComponent(code)}.json?fields=product_name_es,product_name,generic_name,brands,quantity,categories,image_front_url,image_url` },
-    { name:'OpenBeautyFacts', url:`https://world.openbeautyfacts.org/api/v2/product/${encodeURIComponent(code)}.json?fields=product_name_es,product_name,generic_name,brands,quantity,categories,image_front_url,image_url`, defaultCat:'Perfumería' },
-    { name:'OpenProductsFacts', url:`https://world.openproductsfacts.org/api/v2/product/${encodeURIComponent(code)}.json?fields=product_name_es,product_name,generic_name,brands,quantity,categories,image_front_url,image_url` },
-    { name:'OpenPetFoodFacts', url:`https://world.openpetfoodfacts.org/api/v2/product/${encodeURIComponent(code)}.json?fields=product_name_es,product_name,generic_name,brands,quantity,categories,image_front_url,image_url`, defaultCat:'Mascotas' }
+    { name:'OpenFoodFacts', url:`https://world.openfoodfacts.org/api/v2/product/${encodeURIComponent(code)}.json?fields=${fields}` },
+    { name:'OpenBeautyFacts', url:`https://world.openbeautyfacts.org/api/v2/product/${encodeURIComponent(code)}.json?fields=${fields}`, defaultCat:'Perfumería' },
+    { name:'OpenProductsFacts', url:`https://world.openproductsfacts.org/api/v2/product/${encodeURIComponent(code)}.json?fields=${fields}` },
+    { name:'OpenPetFoodFacts', url:`https://world.openpetfoodfacts.org/api/v2/product/${encodeURIComponent(code)}.json?fields=${fields}`, defaultCat:'Mascotas' }
   ];
   for(const f of fuentes){
     const ctrl = new AbortController();
@@ -3013,10 +3121,11 @@ async function buscarEnOpenFacts(code){
       if(data && data.status===1 && data.product){
         const p = data.product;
         const name = (p.product_name_es || p.product_name || p.generic_name || '').trim();
-        const desc = [p.brands, p.quantity].filter(Boolean).join(' · ').trim();
+        const extra = [p.packaging, p.categories].filter(Boolean).join(', ');
+        const parsed = extraerCalibreYDescripcion(name, p.brands || '', p.quantity || '', f.defaultCat || '', extra);
         const photo = p.image_front_url || p.image_url || '';
         if(name || photo){
-          return { found:true, name, desc, category: f.defaultCat || '', photo, source: f.name };
+          return { found:true, name, desc: parsed.desc, specs: parsed.specs, category: f.defaultCat || '', photo, source: f.name };
         }
       }
     }catch(e){ clearTimeout(t); }
@@ -3031,11 +3140,12 @@ async function buscarProductoEnBases(code){
     try{
       const local = await window.buscarEnCatalogoLocal(limpio);
       if(local && local.nombre){
-        const desc = [local.marca, local.tamanio].filter(Boolean).join(' · ');
+        const parsed = extraerCalibreYDescripcion(local.nombre, local.marca, local.tamanio, local.categoria, '');
         return {
           found: true,
           name: local.nombre,
-          desc,
+          desc: parsed.desc,
+          specs: parsed.specs,
           category: local.categoria || '',
           photo: '',
           source: 'Catálogo argentino'
@@ -3058,11 +3168,12 @@ async function buscarYCompletarProductoModal(code, opts){
     if(res && res.found){
       if(res.name && !document.getElementById('fProdName').value.trim()) document.getElementById('fProdName').value = res.name;
       if(res.desc && !document.getElementById('fProdDesc').value.trim()) document.getElementById('fProdDesc').value = res.desc;
+      if(res.specs && !document.getElementById('fProdSpecs').value.trim()) document.getElementById('fProdSpecs').value = res.specs;
       if(res.category && !document.getElementById('fProdCategory').value.trim()) document.getElementById('fProdCategory').value = res.category;
       if(res.photo && !currentPhotoData) setPhotoPreview(res.photo);
       status.className='lookup-status ok';
       status.textContent = res.name
-        ? `✓ ${res.source}: ${res.name}`
+        ? `✓ ${res.source}: ${res.name}${res.specs ? ' ('+res.specs+')' : ''}`
         : `✓ Encontrado en ${res.source}, completá el nombre a mano.`;
     } else {
       status.className='lookup-status err';
@@ -3953,6 +4064,8 @@ async function abrirCargaRapidaConCodigo(code){
     est.textContent = 'En inventario';
     est.style.color = 'var(--good)';
     document.getElementById('crNombre').value = existing.name || '';
+    document.getElementById('crSpecs').value = existing.specs || '';
+    document.getElementById('crDesc').value = existing.description || '';
     document.getElementById('crCosto').value = existing.cost || '';
     document.getElementById('crPrecio').value = existing.price || '';
     document.getElementById('crCategoria').value = existing.category || '';
@@ -3964,6 +4077,8 @@ async function abrirCargaRapidaConCodigo(code){
   }
 
   document.getElementById('crNombre').value = '';
+  document.getElementById('crSpecs').value = '';
+  document.getElementById('crDesc').value = '';
   document.getElementById('crCosto').value = '';
   document.getElementById('crPrecio').value = '';
   document.getElementById('crCategoria').value = '';
@@ -3985,6 +4100,8 @@ async function abrirCargaRapidaConCodigo(code){
   if(crCurrentCode !== normCode(code) || !document.getElementById('modalCargaRapida').classList.contains('active')) return;
   if(res && res.found){
     if(res.name && !document.getElementById('crNombre').value.trim()) document.getElementById('crNombre').value = res.name;
+    if(res.specs && !document.getElementById('crSpecs').value.trim()) document.getElementById('crSpecs').value = res.specs;
+    if(res.desc && !document.getElementById('crDesc').value.trim()) document.getElementById('crDesc').value = res.desc;
     if(res.category && !document.getElementById('crCategoria').value.trim()) document.getElementById('crCategoria').value = res.category;
     crDescData = res.desc || '';
     crPhotoData = res.photo || null;
@@ -4003,6 +4120,8 @@ async function abrirCargaRapidaConCodigo(code){
 }
 function guardarCargaRapida(continuar){
   const name = document.getElementById('crNombre').value.trim();
+  const specs = document.getElementById('crSpecs').value.trim();
+  const description = document.getElementById('crDesc').value.trim();
   const price = parseFloat(document.getElementById('crPrecio').value)||0;
   const cost = parseFloat(document.getElementById('crCosto').value)||0;
   const stockVal = parseFloat(document.getElementById('crStock').value)||0;
@@ -4016,6 +4135,8 @@ function guardarCargaRapida(continuar){
       const precioAnterior = p.price;
       p.name = name;
       p.price = price;
+      if(specs) p.specs = specs;
+      if(description) p.description = description;
       if(cost>0) p.cost = cost;
       if(category) p.category = category;
       if(stockVal>0){
@@ -4036,10 +4157,10 @@ function guardarCargaRapida(continuar){
     const newP = {
       id:uid(), name, barcode:crCurrentCode, price, cost,
       stock: Math.max(0, stockVal), minStock:5,
-      category, description:crDescData, soldByWeight:false,
+      category, description: description || crDescData, soldByWeight:false,
       expiryDate:null, hasLots:false, lots:[],
       internalCode:'', packQty:null, packBarcode:'', packPrice:0,
-      specs:'', promo:null, photo:crPhotoData,
+      specs, promo:null, photo:crPhotoData,
       updatedAt:new Date().toISOString()
     };
     marcarEtiquetaPendiente(newP, 'nuevo');
@@ -8369,10 +8490,13 @@ setInterval(updateClock, 1000);
       var c = catalogo.find(function(x){ return x.ean === ean; }) || {ean:ean, nombre:ean};
       var precio = parseFloat(d.price)||0, costo = parseFloat(d.cost)||0, stock = parseFloat(d.stock)||0;
       var p = m[claveCodigo(ean)];
+      var parsed = (typeof extraerCalibreYDescripcion === "function")
+        ? extraerCalibreYDescripcion(c.nombre, c.marca, c.tamanio, c.categoria, "")
+        : { specs: c.tamanio||"", desc: [c.marca, c.tamanio].filter(Boolean).join(" · ") };
       if(!p){
         p = { id:uid(), name:c.nombre, barcode:ean, price:precio, cost:costo, stock:stock, minStock:5,
-              category:c.categoria||"", description:[c.marca,c.tamanio].filter(Boolean).join(" · "),
-              soldByWeight:false, packQty:null, packBarcode:"", packPrice:0, specs:"", promo:null,
+              category:c.categoria||"", description:parsed.desc,
+              soldByWeight:false, packQty:null, packBarcode:"", packPrice:0, specs:parsed.specs, promo:null,
               internalCode:"", expiryDate:d.exp||null, hasLots:false, lots:[], updatedAt:new Date().toISOString() };
         products.push(p);
         creados++;
@@ -8381,6 +8505,8 @@ setInterval(updateClock, 1000);
         if(costo>0) p.cost = costo;
         if(d.stock !== undefined && d.stock !== "") p.stock = stock;
         if(d.exp) p.expiryDate = d.exp;
+        if(!p.specs && parsed.specs) p.specs = parsed.specs;
+        if(!p.description && parsed.desc) p.description = parsed.desc;
         p.updatedAt = new Date().toISOString();
         actualizados++;
       }
