@@ -750,6 +750,7 @@
       <div id="prodCategoryView" class="category-chips" style="margin-bottom:10px;"></div>
       <button class="btn btn-outline" id="btnSinPrecio" style="display:none; margin-bottom:10px; color:var(--warn); border-color:var(--warn); font-weight:700;"></button>
       <button class="btn btn-outline" id="btnSinCodigo" style="margin-bottom:10px; font-weight:700;"></button>
+      <button class="btn btn-good" id="btnCargaRapida" style="margin-bottom:10px;">⚡ Carga rápida (escanear y cargar)</button>
       <button class="btn btn-primary" id="btnNewProduct" style="margin-bottom:14px;">+ Nuevo producto</button>
       <div class="card" style="padding:6px 14px;">
         <div id="productList"></div>
@@ -1084,7 +1085,8 @@
           <div class="field grow" style="margin:0;">
             <input type="text" id="cm-buscar" placeholder="🔎 Buscar por nombre, marca o código…" autocomplete="off">
           </div>
-          <button type="button" class="btn btn-outline" id="cm-limpiar" style="width:auto; white-space:nowrap;">✕ Limpiar</button>
+          <button type="button" class="icon-btn btn-good" id="cm-escanear" title="Escanear código con cámara"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 7V5a1 1 0 0 1 1-1h2M4 17v2a1 1 0 0 0 1 1h2M20 7V5a1 1 0 0 0-1-1h-2M20 17v2a1 1 0 0 1-1 1h-2M3 12h18"/></svg></button>
+          <button type="button" class="btn btn-outline" id="cm-limpiar" style="width:auto; white-space:nowrap;">✕</button>
         </div>
         <div class="row">
           <div class="field grow" style="margin:0;"><label class="field-label">Categoría</label><select id="cm-cat"></select></div>
@@ -1613,6 +1615,38 @@
   </div>
 </div>
 
+<!-- ===== MODAL: carga rápida (escanear y cargar en cadena) ===== -->
+<div class="modal-backdrop" id="modalCargaRapida">
+  <div class="modal">
+    <div class="modal-head"><h3>⚡ Carga rápida</h3><button class="close-x" data-close="modalCargaRapida">✕</button></div>
+    <div id="crSinCatalogoAviso" class="card" style="display:none; padding:10px 12px; margin-bottom:10px; background:var(--paper-dim); box-shadow:none; font-size:12px;">
+      💡 Todavía no bajaste el catálogo de 96.000 productos argentinos en este celular.
+      <button type="button" class="btn btn-outline btn-sm" id="btnCrIrCatalogo" style="margin-top:6px;">⬇ Ir a bajar catálogo (autocompleta sin internet)</button>
+    </div>
+    <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; margin-bottom:6px;">
+      <span class="mono" id="crCodigo" style="font-size:13px; font-weight:700; color:var(--ink-soft);"></span>
+      <span id="crEstado" style="font-size:12px; font-weight:700;"></span>
+    </div>
+    <div id="crExisteAviso" class="card" style="display:none; padding:10px 12px; margin-bottom:10px; background:var(--good-bg); color:var(--good); box-shadow:none; font-size:12.5px; font-weight:700;"></div>
+    <div class="field"><label class="field-label">Nombre del producto</label><input type="text" id="crNombre" placeholder="Ej: Galletitas Oreo 118g" autocomplete="off"></div>
+    <div class="row">
+      <div class="field grow"><label class="field-label">Costo (opcional)</label><input type="number" id="crCosto" placeholder="0" inputmode="decimal"></div>
+      <div class="field" style="width:92px;"><label class="field-label">% ganancia</label><input type="number" id="crMargen" value="40" inputmode="decimal"></div>
+      <div style="display:flex; align-items:flex-end; margin-bottom:12px;"><button type="button" class="btn btn-outline btn-sm" id="btnCrCalcPrecio" style="height:44px;">→ $</button></div>
+    </div>
+    <div class="row">
+      <div class="field grow"><label class="field-label">Precio de venta</label><input type="number" id="crPrecio" placeholder="0" inputmode="decimal"></div>
+      <div class="field" style="width:110px;"><label class="field-label" id="crStockLbl">Stock</label><input type="number" id="crStock" value="1" inputmode="numeric" step="any"></div>
+    </div>
+    <div class="field"><label class="field-label">Categoría (opcional)</label><input type="text" id="crCategoria" list="crCategoriasDl" placeholder="Ej: Almacén, Bebidas, Golosinas…"><datalist id="crCategoriasDl"></datalist></div>
+    <button type="button" class="btn btn-good" id="btnCrGuardarYSiguiente">💾 Guardar y escanear siguiente</button>
+    <div class="row" style="margin-top:8px;">
+      <button type="button" class="btn btn-outline grow" id="btnCrGuardarYSalir">Guardar y terminar</button>
+      <button type="button" class="btn btn-outline grow" id="btnCrSaltar">Saltar → otro</button>
+    </div>
+  </div>
+</div>
+
 <!-- ===== MODAL: cargar códigos de a uno con el lector ===== -->
 <div class="modal-backdrop" id="modalCodigosPendientes">
   <div class="modal">
@@ -2009,7 +2043,7 @@
 <script src="https://cdnjs.cloudflare.com/ajax/libs/JsBarcode/3.11.6/JsBarcode.all.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
 <script>
-const APP_VERSION = '2026-12-22 · arreglo de cámara';
+const APP_VERSION = '2026-12-23 · catálogo 96k y carga rápida';
 /* ================= ESTADO / PERSISTENCIA ================= */
 /* ================= SINCRONIZACIÓN CON GOOGLE SHEETS ================= */
 /* Pegá acá la URL que te da Google Apps Script al hacer "Implementar > Nueva implementación".
@@ -2960,29 +2994,87 @@ function updateWeightLabels(){
 }
 document.getElementById('fProdByWeight').addEventListener('change', updateWeightLabels);
 
-/* ---- búsqueda de nombre/foto por código de barras ---- */
-document.getElementById('btnLookupInfo').addEventListener('click', async ()=>{
-  const code = document.getElementById('fProdBarcode').value.trim();
+/* ---- búsqueda de nombre/categoría/foto por código de barras (catálogo local 96k + 4 bases públicas) ---- */
+async function buscarEnOpenFacts(code){
+  const fuentes = [
+    { name:'OpenFoodFacts', url:`https://world.openfoodfacts.org/api/v2/product/${encodeURIComponent(code)}.json?fields=product_name_es,product_name,generic_name,brands,quantity,categories,image_front_url,image_url` },
+    { name:'OpenBeautyFacts', url:`https://world.openbeautyfacts.org/api/v2/product/${encodeURIComponent(code)}.json?fields=product_name_es,product_name,generic_name,brands,quantity,categories,image_front_url,image_url`, defaultCat:'Perfumería' },
+    { name:'OpenProductsFacts', url:`https://world.openproductsfacts.org/api/v2/product/${encodeURIComponent(code)}.json?fields=product_name_es,product_name,generic_name,brands,quantity,categories,image_front_url,image_url` },
+    { name:'OpenPetFoodFacts', url:`https://world.openpetfoodfacts.org/api/v2/product/${encodeURIComponent(code)}.json?fields=product_name_es,product_name,generic_name,brands,quantity,categories,image_front_url,image_url`, defaultCat:'Mascotas' }
+  ];
+  for(const f of fuentes){
+    const ctrl = new AbortController();
+    const t = setTimeout(()=>ctrl.abort(), 4500);
+    try{
+      const resp = await fetch(f.url, { signal: ctrl.signal });
+      clearTimeout(t);
+      if(!resp.ok) continue;
+      const data = await resp.json();
+      if(data && data.status===1 && data.product){
+        const p = data.product;
+        const name = (p.product_name_es || p.product_name || p.generic_name || '').trim();
+        const desc = [p.brands, p.quantity].filter(Boolean).join(' · ').trim();
+        const photo = p.image_front_url || p.image_url || '';
+        if(name || photo){
+          return { found:true, name, desc, category: f.defaultCat || '', photo, source: f.name };
+        }
+      }
+    }catch(e){ clearTimeout(t); }
+  }
+  return { found:false };
+}
+async function buscarProductoEnBases(code){
+  const limpio = normCode(code);
+  if(!limpio) return { found:false };
+  // 1) Catálogo argentino local (IndexedDB — instantáneo, funciona sin internet)
+  if(typeof window.buscarEnCatalogoLocal === 'function'){
+    try{
+      const local = await window.buscarEnCatalogoLocal(limpio);
+      if(local && local.nombre){
+        const desc = [local.marca, local.tamanio].filter(Boolean).join(' · ');
+        return {
+          found: true,
+          name: local.nombre,
+          desc,
+          category: local.categoria || '',
+          photo: '',
+          source: 'Catálogo argentino'
+        };
+      }
+    }catch(e){}
+  }
+  // 2) Respaldo online en las 4 bases abiertas de Open*Facts
+  return await buscarEnOpenFacts(limpio);
+}
+async function buscarYCompletarProductoModal(code, opts){
+  opts = opts || {};
   const status = document.getElementById('lookupStatus');
-  if(!code){ toast('Escribí o escaneá un código primero'); return; }
-  status.className='lookup-status'; status.textContent='Buscando información…';
+  if(!code){ if(!opts.silent) toast('Escribí o escaneá un código primero'); return; }
+  status.className='lookup-status'; status.textContent='Buscando en catálogo argentino y bases públicas…';
   try{
-    const resp = await fetch(`https://world.openfoodfacts.org/api/v2/product/${encodeURIComponent(code)}.json`);
-    const data = await resp.json();
-    if(data.status===1 && data.product){
-      const p = data.product;
-      const name = p.product_name_es || p.product_name || p.generic_name || '';
-      if(name && !document.getElementById('fProdName').value.trim()) document.getElementById('fProdName').value = name;
-      const desc = [p.brands, p.categories_old ? '' : p.categories, p.quantity].filter(Boolean).join(' · ');
-      if(desc && !document.getElementById('fProdDesc').value.trim()) document.getElementById('fProdDesc').value = desc;
-      if(p.image_front_url || p.image_url) setPhotoPreview(p.image_front_url || p.image_url);
-      status.className='lookup-status ok'; status.textContent = name? '✓ Encontrado: '+name : '✓ Encontrado, pero sin nombre — completalo a mano.';
+    const res = await buscarProductoEnBases(code);
+    // Si mientras buscaba el usuario cambió el código o cerró el modal, no pisamos nada
+    if(normCode(document.getElementById('fProdBarcode').value) !== normCode(code)) return;
+    if(res && res.found){
+      if(res.name && !document.getElementById('fProdName').value.trim()) document.getElementById('fProdName').value = res.name;
+      if(res.desc && !document.getElementById('fProdDesc').value.trim()) document.getElementById('fProdDesc').value = res.desc;
+      if(res.category && !document.getElementById('fProdCategory').value.trim()) document.getElementById('fProdCategory').value = res.category;
+      if(res.photo && !currentPhotoData) setPhotoPreview(res.photo);
+      status.className='lookup-status ok';
+      status.textContent = res.name
+        ? `✓ ${res.source}: ${res.name}`
+        : `✓ Encontrado en ${res.source}, completá el nombre a mano.`;
     } else {
-      status.className='lookup-status err'; status.textContent = 'No se encontró este código en la base pública. Cargalo manualmente.';
+      status.className='lookup-status err';
+      status.textContent = 'No está en las bases. Completalo a mano (queda guardado para siempre).';
     }
   }catch(err){
-    status.className='lookup-status err'; status.textContent = 'No se pudo conectar a internet para buscar. Revisá tu conexión.';
+    status.className='lookup-status err';
+    status.textContent = 'No se pudo buscar ahora. Cargalo manualmente.';
   }
+}
+document.getElementById('btnLookupInfo').addEventListener('click', ()=>{
+  buscarYCompletarProductoModal(document.getElementById('fProdBarcode').value.trim());
 });
 
 document.getElementById('btnSaveProduct').addEventListener('click', ()=>{
@@ -3749,10 +3841,20 @@ function onScanSuccess(code){
     const hit = resolveScan(code);
     if(hit && hit.combo) addComboToCart(hit.combo);
     else if(hit) addToCart(hit.product, hit.isPack);
-    else toast('Código no registrado: '+code);
+    else abrirAsignarCodigo(code);
   } else if(target==='fProdBarcode'){
     document.getElementById('fProdBarcode').value = code;
-    checkDuplicateBarcode(code, 'fProdBarcode');
+    const dupKey = codeKey(code);
+    const dup = products.find(p=>!p.deleted && p.barcode && codeKey(p.barcode)===dupKey && p.id!==editingProductId);
+    if(dup){
+      checkDuplicateBarcode(code, 'fProdBarcode');
+    } else {
+      buscarYCompletarProductoModal(code, {silent:true});
+    }
+  } else if(target==='cargaRapida'){
+    abrirCargaRapidaConCodigo(code);
+  } else if(target==='cmBuscar'){
+    if(typeof window.buscarCodigoEnCargaMasiva === 'function') window.buscarCodigoEnCargaMasiva(code);
   } else if(target==='codPendiente'){
     // volvemos al modal de carga de códigos y lo aplicamos como si lo hubieran tecleado
     openModal('modalCodigosPendientes');
@@ -3792,6 +3894,178 @@ function onScanSuccess(code){
     });
   }
 }
+
+/* ================= CARGA RÁPIDA (ESCANEAR Y CARGAR EN CADENA) ================= */
+let crCurrentCode = '';
+let crExistingId = null;
+let crPhotoData = null;
+let crDescData = '';
+
+document.getElementById('btnCargaRapida').addEventListener('click', ()=>{
+  scannerTargetInput = 'cargaRapida';
+  startScanner();
+});
+document.getElementById('btnCrIrCatalogo').addEventListener('click', ()=>{
+  closeModal('modalCargaRapida');
+  if(typeof window.abrirCargaMasiva === 'function') window.abrirCargaMasiva();
+});
+document.getElementById('btnCrCalcPrecio').addEventListener('click', ()=>{
+  const cost = parseFloat(document.getElementById('crCosto').value)||0;
+  const mrg = parseFloat(document.getElementById('crMargen').value);
+  if(cost<=0){ toast('Cargá primero el costo'); return; }
+  const pct = isNaN(mrg) ? 40 : mrg;
+  localStorage.setItem('caja_crMargen', String(pct));
+  const bruto = cost * (1 + pct/100);
+  const rounded = bruto >= 500 ? Math.ceil(bruto/50)*50 : Math.ceil(bruto/10)*10;
+  document.getElementById('crPrecio').value = rounded;
+  document.getElementById('crPrecio').focus();
+});
+function poblarCrCategoriasDatalist(){
+  const dl = document.getElementById('crCategoriasDl');
+  if(!dl) return;
+  const base = ['Almacén','Bebidas sin alcohol','Bebé','Carnes','Cervezas','Congelados','Fiambres','Galletitas','Golosinas','Limpieza','Lácteos','Mascotas','Panificados','Perfumería','Snacks','Vinos y bebidas blancas'];
+  const propias = products.filter(p=>!p.deleted && p.category && p.category.trim()).map(p=>p.category.trim());
+  const todas = [...new Set([...base, ...propias])].sort((a,b)=>a.localeCompare(b));
+  dl.innerHTML = todas.map(c=>`<option value="${escapeHtml(c)}">`).join('');
+}
+async function abrirCargaRapidaConCodigo(code){
+  crCurrentCode = normCode(code);
+  crExistingId = null;
+  crPhotoData = null;
+  crDescData = '';
+  poblarCrCategoriasDatalist();
+
+  const savedMrg = localStorage.getItem('caja_crMargen');
+  document.getElementById('crMargen').value = savedMrg !== null ? savedMrg : '40';
+  document.getElementById('crCodigo').textContent = 'Código: ' + crCurrentCode;
+  const est = document.getElementById('crEstado');
+  const avisoEx = document.getElementById('crExisteAviso');
+  const avisoSinCat = document.getElementById('crSinCatalogoAviso');
+  avisoEx.style.display = 'none';
+  avisoSinCat.style.display = 'none';
+
+  const key = codeKey(crCurrentCode);
+  const existing = products.find(p=>!p.deleted && p.barcode && codeKey(p.barcode)===key);
+  if(existing){
+    crExistingId = existing.id;
+    avisoEx.style.display = 'block';
+    avisoEx.textContent = `✓ Ya lo tenés (${existing.soldByWeight ? existing.stock.toFixed(3)+' kg' : existing.stock+' un.'}) · podés actualizar precio o sumar stock`;
+    est.textContent = 'En inventario';
+    est.style.color = 'var(--good)';
+    document.getElementById('crNombre').value = existing.name || '';
+    document.getElementById('crCosto').value = existing.cost || '';
+    document.getElementById('crPrecio').value = existing.price || '';
+    document.getElementById('crCategoria').value = existing.category || '';
+    document.getElementById('crStockLbl').textContent = 'Sumar stock';
+    document.getElementById('crStock').value = '1';
+    openModal('modalCargaRapida');
+    setTimeout(()=>{ document.getElementById('crPrecio').focus(); document.getElementById('crPrecio').select(); }, 180);
+    return;
+  }
+
+  document.getElementById('crNombre').value = '';
+  document.getElementById('crCosto').value = '';
+  document.getElementById('crPrecio').value = '';
+  document.getElementById('crCategoria').value = '';
+  document.getElementById('crStockLbl').textContent = 'Stock';
+  document.getElementById('crStock').value = '1';
+  est.textContent = 'Buscando…';
+  est.style.color = 'var(--ink-soft)';
+  openModal('modalCargaRapida');
+
+  if(typeof window.catalogoLocalTieneDatos === 'function'){
+    window.catalogoLocalTieneDatos().then(tiene=>{
+      if(!tiene && document.getElementById('modalCargaRapida').classList.contains('active')){
+        avisoSinCat.style.display = 'block';
+      }
+    }).catch(()=>{});
+  }
+
+  const res = await buscarProductoEnBases(crCurrentCode);
+  if(crCurrentCode !== normCode(code) || !document.getElementById('modalCargaRapida').classList.contains('active')) return;
+  if(res && res.found){
+    if(res.name && !document.getElementById('crNombre').value.trim()) document.getElementById('crNombre').value = res.name;
+    if(res.category && !document.getElementById('crCategoria').value.trim()) document.getElementById('crCategoria').value = res.category;
+    crDescData = res.desc || '';
+    crPhotoData = res.photo || null;
+    est.textContent = '✓ ' + res.source;
+    est.style.color = 'var(--good)';
+    if(document.getElementById('crNombre').value.trim()){
+      document.getElementById('crPrecio').focus();
+    } else {
+      document.getElementById('crNombre').focus();
+    }
+  } else {
+    est.textContent = 'Producto nuevo';
+    est.style.color = 'var(--accent-deep)';
+    document.getElementById('crNombre').focus();
+  }
+}
+function guardarCargaRapida(continuar){
+  const name = document.getElementById('crNombre').value.trim();
+  const price = parseFloat(document.getElementById('crPrecio').value)||0;
+  const cost = parseFloat(document.getElementById('crCosto').value)||0;
+  const stockVal = parseFloat(document.getElementById('crStock').value)||0;
+  const category = document.getElementById('crCategoria').value.trim();
+  if(!name){ toast('Ponele un nombre al producto'); document.getElementById('crNombre').focus(); return; }
+  if(price<=0){ toast('Ingresá el precio de venta'); document.getElementById('crPrecio').focus(); return; }
+
+  if(crExistingId){
+    const p = products.find(x=>x.id===crExistingId);
+    if(p){
+      const precioAnterior = p.price;
+      p.name = name;
+      p.price = price;
+      if(cost>0) p.cost = cost;
+      if(category) p.category = category;
+      if(stockVal>0){
+        if(p.hasLots){
+          if(!p.lots) p.lots = [];
+          p.lots.push({id:uid(), qty:stockVal, expiryDate:null});
+          recalcLotsStock(p);
+        } else {
+          p.stock = (p.stock||0) + stockVal;
+        }
+      }
+      p.updatedAt = new Date().toISOString();
+      if(precioAnterior !== p.price) marcarEtiquetaPendiente(p, 'precio');
+      broadcastProductUpsert(p);
+      toast('✓ Actualizado: '+p.name);
+    }
+  } else {
+    const newP = {
+      id:uid(), name, barcode:crCurrentCode, price, cost,
+      stock: Math.max(0, stockVal), minStock:5,
+      category, description:crDescData, soldByWeight:false,
+      expiryDate:null, hasLots:false, lots:[],
+      internalCode:'', packQty:null, packBarcode:'', packPrice:0,
+      specs:'', promo:null, photo:crPhotoData,
+      updatedAt:new Date().toISOString()
+    };
+    marcarEtiquetaPendiente(newP, 'nuevo');
+    products.push(newP);
+    broadcastProductUpsert(newP);
+    toast('✓ Cargado: '+newP.name);
+  }
+  save();
+  renderProductList();
+  closeModal('modalCargaRapida');
+  if(continuar){
+    scannerRestartTimer = setTimeout(()=>{
+      scannerTargetInput = 'cargaRapida';
+      startScanner();
+    }, 300);
+  }
+}
+document.getElementById('btnCrGuardarYSiguiente').addEventListener('click', ()=>guardarCargaRapida(true));
+document.getElementById('btnCrGuardarYSalir').addEventListener('click', ()=>guardarCargaRapida(false));
+document.getElementById('btnCrSaltar').addEventListener('click', ()=>{
+  closeModal('modalCargaRapida');
+  scannerRestartTimer = setTimeout(()=>{
+    scannerTargetInput = 'cargaRapida';
+    startScanner();
+  }, 250);
+});
 
 /* ================= CAJA ================= */
 const PAYMENT_METHODS = [
@@ -6092,8 +6366,9 @@ document.getElementById('btnCrearConCodigo').addEventListener('click', ()=>{
   abrirProductoNuevo();
   document.getElementById('fProdBarcode').value = code;
   if(escrito) document.getElementById('fProdName').value = escrito;
-  setTimeout(()=>document.getElementById('fProdName').focus(), 200);
-  toast('Código '+code+' listo. Completá nombre y precio.');
+  buscarYCompletarProductoModal(code, {silent:true});
+  setTimeout(()=>document.getElementById(escrito ? 'fProdPrice' : 'fProdName').focus(), 200);
+  toast('Código '+code+' listo. Buscando datos…');
 });
 function renderFacturaTotales(){
   const box = document.getElementById('facturaTotales');
@@ -7962,12 +8237,23 @@ setInterval(updateClock, 1000);
 
   /* ---------- pantalla ---------- */
   function inv(){ return (typeof products !== "undefined" && products) ? products : []; }
+  function claveCodigo(c){
+    return (typeof codeKey === "function") ? codeKey(c) : String(c||"").replace(/\D/g,"").replace(/^0+/,"");
+  }
   function mapaPorCodigo(){
     var m = {};
-    inv().forEach(function(p){ if(!p.deleted && (p.barcode||"").trim()) m[normCode(p.barcode)] = p; });
+    inv().forEach(function(p){ if(!p.deleted && (p.barcode||"").trim()) m[claveCodigo(p.barcode)] = p; });
     return m;
   }
-  function norm(s){ return String(s||"").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g,""); }
+  function norm(s){ return String(s||"").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g,""); }
+  function prepararIndiceCatalogo(items){
+    for(var i=0; i<items.length; i++){
+      var c = items[i];
+      c._q = norm((c.nombre||"") + " " + (c.marca||"") + " " + (c.ean||""));
+      c._k = claveCodigo(c.ean);
+    }
+    return items;
+  }
 
   function pintarEstado(){
     var el = $("#cm-estado");
@@ -7992,11 +8278,12 @@ setInterval(updateClock, 1000);
     filtradas = catalogo.filter(function(c){
       if(cat && c.categoria !== cat) return false;
       if(q){
-        var t = norm(c.nombre + " " + c.marca + " " + c.ean);
+        var t = c._q || norm((c.nombre||"") + " " + (c.marca||"") + " " + (c.ean||""));
         if(t.indexOf(q) < 0) return false;
       }
-      if(modo === "faltan" && m[c.ean]) return false;
-      if(modo === "tengo" && !m[c.ean]) return false;
+      var k = c._k || claveCodigo(c.ean);
+      if(modo === "faltan" && m[k]) return false;
+      if(modo === "tengo" && !m[k]) return false;
       return true;
     });
     pagina = 0;
@@ -8023,7 +8310,7 @@ setInterval(updateClock, 1000);
       if(bv) bv.addEventListener("click", limpiarFiltros);
     } else {
       tb.innerHTML = pag.map(function(c){
-        var p = m[c.ean], d = pendientes[c.ean] || {};
+        var p = m[c._k || claveCodigo(c.ean)], d = pendientes[c.ean] || {};
         var costo = d.cost !== undefined ? d.cost : (p ? (p.cost||"") : "");
         var prec  = d.price !== undefined ? d.price : (p ? (p.price||"") : "");
         var stk   = d.stock !== undefined ? d.stock : (p ? (p.stock||"") : "");
@@ -8081,7 +8368,7 @@ setInterval(updateClock, 1000);
       var d = pendientes[ean];
       var c = catalogo.find(function(x){ return x.ean === ean; }) || {ean:ean, nombre:ean};
       var precio = parseFloat(d.price)||0, costo = parseFloat(d.cost)||0, stock = parseFloat(d.stock)||0;
-      var p = m[ean];
+      var p = m[claveCodigo(ean)];
       if(!p){
         p = { id:uid(), name:c.nombre, barcode:ean, price:precio, cost:costo, stock:stock, minStock:5,
               category:c.categoria||"", description:[c.marca,c.tamanio].filter(Boolean).join(" · "),
@@ -8133,8 +8420,9 @@ setInterval(updateClock, 1000);
     var out = [];
     arr.forEach(function(f){
       if(Array.isArray(f)){
-        if(!f[0] || !f[1]) return;
-        out.push({ean:String(f[0]), nombre:String(f[1]).slice(0,90), marca:String(f[2]||"").slice(0,40),
+        var eanArr = limpiarEan(f[0]);
+        if(!eanArr || !f[1]) return;
+        out.push({ean:eanArr, nombre:String(f[1]).slice(0,90), marca:String(f[2]||"").slice(0,40),
                   tamanio:String(f[3]||"").slice(0,30), categoria:(cats && cats[f[4]]) || ""});
       } else {
         var ean = limpiarEan(f.ean || f.barcode || f.codigo);
@@ -8173,7 +8461,8 @@ setInterval(updateClock, 1000);
           return new Promise(function(res){ setTimeout(function(){ siguiente().then(res); }, 0); });
         });
       }
-      return siguiente();
+      // Limpiamos claves viejas con ceros adelante antes de bajar la versión nueva
+      return vaciarDB().then(siguiente);
     }).catch(function(err){
       // Si no hay carpeta partida, probamos con el archivo entero de antes
       if(guardados > 0) throw err;
@@ -8197,7 +8486,7 @@ setInterval(updateClock, 1000);
       prog.textContent = "✓ Listo: " + guardados.toLocaleString("es-AR") + " productos";
       return leerTodo();
     }).then(function(items){
-      catalogo = items;
+      catalogo = prepararIndiceCatalogo(items);
       pintarEstado(); pintarCategorias(); aplicarFiltros();
       btn.disabled = false;
       setTimeout(function(){ prog.style.display = "none"; }, 4000);
@@ -8226,7 +8515,7 @@ setInterval(updateClock, 1000);
       prog.textContent = "✓ Listo: "+r.total.toLocaleString("es-AR")+" productos importados";
       return leerTodo();
     }).then(function(items){
-      catalogo = items;
+      catalogo = prepararIndiceCatalogo(items);
       pintarEstado(); pintarCategorias(); aplicarFiltros();
       setTimeout(function(){ prog.style.display = "none"; }, 4000);
     }).catch(function(err){
@@ -8243,6 +8532,12 @@ setInterval(updateClock, 1000);
       pintarEstado(); pintarCategorias(); aplicarFiltros();
       toast("Catálogo vaciado");
     });
+  });
+  on("#cm-escanear","click", function(){
+    if(typeof startScanner === "function"){
+      scannerTargetInput = "cmBuscar";
+      startScanner();
+    }
   });
   on("#cm-buscar","input", function(){
     clearTimeout(window._cmT);
@@ -8281,12 +8576,68 @@ setInterval(updateClock, 1000);
     else { showScreen("productos"); document.getElementById("btnNewProduct").click(); }
   });
 
+  /* ---- consulta instantánea por código de barras en IndexedDB (sin cargar los 96k en RAM) ---- */
+  function buscarUnoEnDB(clave){
+    return abrirDB().then(function(d){
+      return new Promise(function(res){
+        try{
+          var tx = d.transaction(STORE, "readonly");
+          var req = tx.objectStore(STORE).get(clave);
+          req.onsuccess = function(){ res(req.result || null); };
+          req.onerror = function(){ res(null); };
+        }catch(e){ res(null); }
+      });
+    }).catch(function(){ return null; });
+  }
+  window.buscarEnCatalogoLocal = async function(code){
+    var dig = String(code||"").replace(/\D/g,"");
+    if(!dig || dig.length < 6) return null;
+    var candidatos = [dig, limpiarEan(dig), dig.replace(/^0+/,"")];
+    if(dig.length < 13) candidatos.push(dig.padStart(13, "0"));
+    if(dig.length === 12) candidatos.push("0" + dig);
+    var vistos = {};
+    for(var i=0; i<candidatos.length; i++){
+      var k = candidatos[i];
+      if(!k || vistos[k]) continue;
+      vistos[k] = 1;
+      var hit = await buscarUnoEnDB(k);
+      if(hit) return hit;
+    }
+    return null;
+  };
+  window.catalogoLocalTieneDatos = function(){
+    return abrirDB().then(function(d){
+      return new Promise(function(res){
+        try{
+          var req = d.transaction(STORE, "readonly").objectStore(STORE).count();
+          req.onsuccess = function(){ res((req.result||0) > 0); };
+          req.onerror = function(){ res(false); };
+        }catch(e){ res(false); }
+      });
+    }).catch(function(){ return false; });
+  };
+  window.buscarCodigoEnCargaMasiva = function(code){
+    var limpio = limpiarEan(code) || String(code||"").trim();
+    $("#cm-cat").value = "";
+    $("#cm-filtro").value = "todos";
+    $("#cm-buscar").value = limpio;
+    aplicarFiltros();
+    if(filtradas.length){
+      toast("✓ Encontrado en el catálogo");
+      var inp = $("#cm-filas .cm-prec");
+      if(inp) setTimeout(function(){ inp.focus(); }, 150);
+    } else if(typeof abrirCargaRapidaConCodigo === "function"){
+      toast("No estaba en el catálogo — abriendo Carga rápida");
+      abrirCargaRapidaConCodigo(code);
+    }
+  };
+
   window.abrirCargaMasiva = function(){
     showScreen("cargaMasiva");
     if(!iniciado){
       iniciado = true;
       leerTodo().then(function(items){
-        catalogo = items;
+        catalogo = prepararIndiceCatalogo(items);
         pintarEstado(); pintarCategorias(); aplicarFiltros();
       }).catch(function(){
         $("#cm-estado").textContent = "No se pudo abrir el catálogo en este navegador.";
