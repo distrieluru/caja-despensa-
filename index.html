@@ -2047,7 +2047,7 @@
 <script src="https://cdnjs.cloudflare.com/ajax/libs/JsBarcode/3.11.6/JsBarcode.all.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
 <script>
-const APP_VERSION = '2026-12-23 · autocompleta descripción y calibre';
+const APP_VERSION = '2026-12-24 · vender sin stock';
 /* ================= ESTADO / PERSISTENCIA ================= */
 /* ================= SINCRONIZACIÓN CON GOOGLE SHEETS ================= */
 /* Pegá acá la URL que te da Google Apps Script al hacer "Implementar > Nueva implementación".
@@ -2485,7 +2485,6 @@ function adjustStockForItem(item, sign, qty){
 function addToCart(product, isPack){
   if(!product){ toast('Producto no encontrado'); return; }
   if(isPack && !(product.packPrice>0 && product.packQty>1)){ toast('Este producto no tiene precio de bulto configurado'); return; }
-  if(product.stock<=0){ toast('Sin stock disponible'); return; }
   if(!isPack && !(product.price>0)){
     toast('⚠ "'+product.name+'" todavía no tiene precio de venta');
     openProductEdit(product);
@@ -2493,21 +2492,25 @@ function addToCart(product, isPack){
   }
   if(product.soldByWeight){ openPesoModal(product); return; }
   const unitsPerLine = isPack ? product.packQty : 1;
+  const linePrice = isPack ? product.packPrice : product.price;
   const lineId = product.id + (isPack ? '__pack' : '');
   const existing = cart.find(i=>i.lineId===lineId);
+  const nextUnits = ((existing ? existing.qty : 0) + 1) * unitsPerLine;
+  const sinStockSistema = nextUnits > (product.stock || 0);
   if(existing){
-    if((existing.qty+1)*unitsPerLine>product.stock){ toast('No hay más stock'); return; }
     existing.qty++;
   } else {
-    if(unitsPerLine>product.stock){ toast('No hay más stock'); return; }
     cart.push({
       lineId, productId:product.id,
       name: product.name + (isPack ? ' · bulto x'+product.packQty : ''),
-      price: isPack ? product.packPrice : product.price,
+      price: linePrice,
       qty:1, isWeight:false, isPack:!!isPack, packQty:unitsPerLine
     });
   }
   renderTicket();
+  if(sinStockSistema){
+    toast('⚠ ' + product.name + ' · ' + fmt(linePrice) + ' (sin stock en sistema)');
+  }
 }
 /* ---- combos: cuántos se pueden armar con el stock actual de cada componente ---- */
 function comboMaxAddable(combo){
@@ -2524,7 +2527,7 @@ function addComboToCart(combo){
   const lineId = 'combo_'+combo.id;
   const existing = cart.find(i=>i.lineId===lineId);
   const currentQty = existing? existing.qty : 0;
-  if(currentQty+1 > comboMaxAddable(combo)){ toast('No hay stock suficiente para armar otro combo'); return; }
+  const sinStockSistema = (currentQty + 1) > comboMaxAddable(combo);
   if(existing){ existing.qty++; }
   else {
     cart.push({
@@ -2538,6 +2541,9 @@ function addComboToCart(combo){
     });
   }
   renderTicket();
+  if(sinStockSistema){
+    toast('⚠ ' + combo.name + ' · ' + fmt(combo.price) + ' (sin stock en sistema)');
+  }
 }
 function changeQty(lineId, delta){
   const item = cart.find(i=>i.lineId===lineId);
@@ -2548,16 +2554,20 @@ function changeQty(lineId, delta){
     if(newQty<=0){ cart = cart.filter(i=>i.lineId!==lineId); renderTicket(); return; }
     const combo = combos.find(c=>c.id===item.comboId);
     const maxAddable = combo ? comboMaxAddable(combo) : item.qty;
-    if(newQty>maxAddable){ toast('No hay más stock para ese combo'); return; }
     item.qty = newQty;
     renderTicket();
+    if(delta>0 && newQty>maxAddable) toast('⚠ Sin stock en sistema para ese combo (se cobra igual)');
     return;
   }
   const product = products.find(p=>p.id===item.productId);
   const unitsPerLine = item.packQty || 1;
   if(newQty<=0){ cart = cart.filter(i=>i.lineId!==lineId); }
-  else if(product && newQty*unitsPerLine>product.stock){ toast('No hay más stock'); return; }
-  else { item.qty = newQty; }
+  else {
+    item.qty = newQty;
+    if(delta>0 && product && newQty*unitsPerLine>(product.stock||0)){
+      toast('⚠ ' + product.name + ' · ' + fmt(item.price) + ' (sin stock en sistema)');
+    }
+  }
   renderTicket();
 }
 
@@ -2566,7 +2576,7 @@ let pesoTargetProduct = null;
 function openPesoModal(product, existingItem){
   pesoTargetProduct = product;
   document.getElementById('pesoModalTitle').textContent = product.name;
-  document.getElementById('pesoModalSub').textContent = `${fmt(product.price)} por kg · stock: ${product.stock.toFixed(3)} kg`;
+  document.getElementById('pesoModalSub').textContent = `${fmt(product.price)} por kg · stock: ${(product.stock||0).toFixed(3)} kg`;
   document.getElementById('fPesoKg').value = existingItem? existingItem.qty : '';
   document.getElementById('pesoImporte').textContent = fmt((existingItem? existingItem.qty:0)*product.price);
   openModal('modalPeso');
@@ -2579,13 +2589,16 @@ document.getElementById('fPesoKg').addEventListener('input', ()=>{
 document.getElementById('btnConfirmPeso').addEventListener('click', ()=>{
   const kg = parseFloat(document.getElementById('fPesoKg').value)||0;
   if(kg<=0){ toast('Ingresá un peso válido'); return; }
-  if(kg>pesoTargetProduct.stock){ toast('No hay suficiente stock'); return; }
+  const sinStockSistema = kg > (pesoTargetProduct.stock||0);
   const existing = cart.find(i=>i.lineId===pesoTargetProduct.id);
   if(existing){ existing.qty = kg; }
   else { cart.push({lineId:pesoTargetProduct.id, productId:pesoTargetProduct.id, name:pesoTargetProduct.name, price:pesoTargetProduct.price, qty:kg, isWeight:true, isPack:false, packQty:1}); }
   closeModal('modalPeso');
   scanInput.value=''; renderSearchResults(''); scanInput.focus();
   renderTicket();
+  if(sinStockSistema){
+    toast('⚠ ' + pesoTargetProduct.name + ' · ' + fmt(kg*pesoTargetProduct.price) + ' (sin stock en sistema)');
+  }
 });
 
 /* ---- precio manual (sin código de barras) ---- */
