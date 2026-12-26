@@ -659,6 +659,24 @@
   .user-pick-btn.sel{background:var(--accent); color:#2A1E00; border-color:var(--accent);}
   #loginGate input{max-width:180px; text-align:center; font-size:22px; letter-spacing:6px; font-family:'IBM Plex Mono',monospace;}
   #loginError{color:#F4A79A; font-size:12.5px; margin-top:8px; min-height:16px;}
+
+  /* ---- planilla Google Sheets stock y precios ---- */
+  .sh-status-pill{display:inline-flex; align-items:center; gap:6px; font-size:12px; font-weight:700; padding:5px 10px; border-radius:999px; font-family:'IBM Plex Mono',monospace;}
+  .sh-status-pill.ok{background:var(--good-bg); color:var(--good);}
+  .sh-status-pill.off{background:var(--paper-dim); color:var(--ink-soft);}
+  .sh-status-pill.pending{background:#FEF3C7; color:var(--accent-deep);}
+  .sh-diff-list{max-height:360px; overflow-y:auto; margin:10px 0 12px; border:1px solid var(--line); border-radius:10px; background:var(--paper);}
+  .sh-diff-item{padding:10px 12px; border-bottom:1px solid var(--line); display:flex; flex-direction:column; gap:5px;}
+  .sh-diff-item:last-child{border-bottom:none;}
+  .sh-diff-head{display:flex; align-items:center; justify-content:space-between; gap:8px;}
+  .sh-diff-name{font-weight:700; font-size:13.5px; color:var(--ink);}
+  .sh-diff-code{font-size:11px; color:var(--ink-soft); font-family:'IBM Plex Mono',monospace;}
+  .sh-diff-chips{display:flex; flex-wrap:wrap; gap:5px;}
+  .sh-chip{font-size:11.5px; padding:3px 7px; border-radius:6px; background:var(--white); border:1px solid var(--line); font-family:'IBM Plex Mono',monospace;}
+  .sh-chip.new{background:var(--good-bg); color:var(--good); border-color:transparent; font-weight:700;}
+  .sh-chip.warn{background:var(--warn-bg); color:var(--warn); border-color:transparent;}
+  .sh-steps{font-size:12.5px; color:var(--ink-soft); line-height:1.5; margin:8px 0 0; padding-left:18px;}
+  .sh-steps li{margin-bottom:5px;}
 </style>
 </head>
 <body>
@@ -751,6 +769,7 @@
       <button class="btn btn-outline" id="btnSinPrecio" style="display:none; margin-bottom:10px; color:var(--warn); border-color:var(--warn); font-weight:700;"></button>
       <button class="btn btn-outline" id="btnSinCodigo" style="margin-bottom:10px; font-weight:700;"></button>
       <button class="btn btn-good" id="btnCargaRapida" style="margin-bottom:10px;">⚡ Carga rápida (escanear y cargar)</button>
+      <button class="btn btn-outline" id="btnOpenSheetsStock" style="margin-bottom:10px; font-weight:700;">📊 Planilla de Stock y Precios (Sheets)</button>
       <button class="btn btn-primary" id="btnNewProduct" style="margin-bottom:14px;">+ Nuevo producto</button>
       <div class="card" style="padding:6px 14px;">
         <div id="productList"></div>
@@ -896,6 +915,13 @@
         <div class="tile">
           <div class="ic">📋</div>
           <div class="t"><div class="n">Carga masiva de productos</div><div class="d">Importá un catálogo y completá precio, costo y stock en una sola lista</div></div>
+          <div class="chev">›</div>
+        </div>
+      </div>
+      <div class="card" style="padding:2px 6px; cursor:pointer;" id="tileSheetsStock">
+        <div class="tile">
+          <div class="ic">📊</div>
+          <div class="t"><div class="n">Planilla de Stock y Precios (Sheets)</div><div class="d">Editá stock, precios, costos y vencimientos por lote en Google Sheets · descuenta al vender</div></div>
           <div class="chev">›</div>
         </div>
       </div>
@@ -1416,6 +1442,77 @@
         <p style="font-size:12.5px; color:var(--ink-soft); margin-bottom:12px;">Borra productos, ventas, cajas, clientes y usuarios para volver a configurar todo desde cero. <strong>No se puede deshacer.</strong> Si querés conservar algo, descargá antes una copia de seguridad.</p>
         <div class="field"><label class="field-label">Escribí BORRAR para confirmar</label><input type="text" id="fConfirmReset" placeholder="BORRAR"></div>
         <button class="btn btn-warn" id="btnResetAll">Reiniciar todo</button>
+      </div>
+    </section>
+
+    <!-- ===== PLANILLA GOOGLE SHEETS (STOCK, PRECIOS, COSTOS Y LOTES) ===== -->
+    <section id="screen-sheetsStock" class="screen">
+      <div class="back-row"><button class="back-btn" id="btnSheetsBack" data-back="productos">← Volver</button></div>
+
+      <div class="card">
+        <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap; margin-bottom:8px;">
+          <div style="font-weight:700; font-size:16px;">📊 Planilla de Stock y Precios</div>
+          <span class="sh-status-pill off" id="shStatusPill">Sin vincular</span>
+        </div>
+        <p id="shStatusDetail" style="font-size:12.5px; color:var(--ink-soft); margin:0 0 12px;">
+          Editá stock, precios, costos, vencimientos y lotes desde una hoja de Google Sheets. Al vender en la caja, el stock se descuenta automáticamente en la hoja.
+        </p>
+
+        <div id="shPendingBox" style="display:none; padding:10px 12px; border-radius:10px; background:#FEF3C7; color:var(--accent-deep); font-size:12.5px; margin-bottom:12px;">
+          <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap;">
+            <span id="shPendingText" style="font-weight:700;"></span>
+            <button type="button" class="btn btn-outline btn-sm" id="btnShFlushPending" style="width:auto; background:var(--white);">Enviar ahora</button>
+          </div>
+        </div>
+
+        <a id="btnShOpenSheet" href="#" target="_blank" rel="noopener" class="btn btn-outline" style="display:none; text-decoration:none; margin-bottom:10px; font-weight:700;">🔗 Abrir planilla en Google Sheets ↗</a>
+        <button type="button" class="btn btn-good" id="btnShPull" style="margin-bottom:10px;">⬇️ Traer cambios desde Sheets</button>
+        <button type="button" class="btn btn-outline" id="btnShPush" style="margin-bottom:12px;">⬆️ Subir todo mi inventario a Sheets</button>
+
+        <div class="toggle-row" style="padding:10px 0 2px; border-top:1px solid var(--line);">
+          <div>
+            <div class="lbl" style="font-size:13.5px;">Descontar stock en Sheets al vender</div>
+            <div class="sub">Actualiza el stock y los lotes (FEFO) en Sheets tras cada venta, anulación, merma o compra sin pisar los precios que estés editando.</div>
+          </div>
+          <label class="switch"><input type="checkbox" id="fShAutoDeduct" checked><span class="track"></span></label>
+        </div>
+      </div>
+
+      <div class="card" id="shDiffCard" style="display:none; border:1.5px solid var(--good);">
+        <div style="font-weight:700; font-size:15px; margin-bottom:4px;">Cambios encontrados en Sheets</div>
+        <div id="shDiffSummary" style="font-size:12.5px; color:var(--ink-soft);"></div>
+        <div id="shDiffWarnings" style="display:none; margin-top:8px; padding:8px 10px; border-radius:8px; background:var(--warn-bg); color:var(--warn); font-size:12px;"></div>
+        <div class="sh-diff-list" id="shDiffList"></div>
+        <div class="row">
+          <button type="button" class="btn btn-good grow" id="btnShApplyDiff">✅ Aplicar cambios</button>
+          <button type="button" class="btn btn-outline" id="btnShCancelDiff" style="width:auto;">Cancelar</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <div style="font-weight:700; margin-bottom:8px;">⚙️ Conexión con Google Sheets</div>
+        <div class="field">
+          <label class="field-label">URL de la Aplicación web (Apps Script)</label>
+          <input type="url" id="fShUrl" placeholder="https://script.google.com/macros/s/.../exec" autocomplete="off">
+        </div>
+        <div class="field">
+          <label class="field-label">Clave secreta (SECRET)</label>
+          <input type="text" id="fShSecret" placeholder="despensamym" autocomplete="off">
+        </div>
+        <button type="button" class="btn btn-primary" id="btnShSaveTest">Guardar y probar conexión</button>
+
+        <details style="margin-top:12px;">
+          <summary style="font-size:12.5px; font-weight:700; cursor:pointer; color:var(--good);">¿Cómo creo y conecto la planilla nueva? (4 pasos)</summary>
+          <ol class="sh-steps">
+            <li>Creá una hoja nueva en Google Sheets (<strong>sheets.new</strong>).</li>
+            <li>Entrá a <strong>Extensiones → Apps Script</strong>, borrá lo que aparece y pegá el archivo <code>sheets-stock-precios.gs</code> del repositorio.</li>
+            <li>Tocá <strong>Implementar → Nueva implementación → Aplicación web</strong> (Ejecutar como: <em>Yo</em> · Acceso: <em>Cualquier persona</em>) y copiá la URL que termina en <code>/exec</code>.</li>
+            <li>Pegá esa URL acá arriba, tocá <strong>Guardar y probar conexión</strong> y después <strong>Subir todo mi inventario a Sheets</strong>.</li>
+          </ol>
+          <p style="font-size:11.5px; color:var(--ink-soft); margin:8px 0 0;">
+            La hoja tiene 3 pestañas: <strong>Productos</strong> (precio, costo, stock, vencimiento), <strong>Lotes</strong> (vencimiento por lote) y <strong>Movimientos</strong> (descuentos automáticos de caja). No toca tu sincronización principal ni el lector de facturas.
+          </p>
+        </details>
       </div>
     </section>
   </main>
@@ -2047,7 +2144,7 @@
 <script src="https://cdnjs.cloudflare.com/ajax/libs/JsBarcode/3.11.6/JsBarcode.all.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
 <script>
-const APP_VERSION = '2026-12-24 · vender sin stock';
+const APP_VERSION = '2026-12-26 · planilla Sheets stock y precios';
 /* ================= ESTADO / PERSISTENCIA ================= */
 /* ================= SINCRONIZACIÓN CON GOOGLE SHEETS ================= */
 /* Pegá acá la URL que te da Google Apps Script al hacer "Implementar > Nueva implementación".
@@ -2056,6 +2153,13 @@ const SYNC_URL = 'https://script.google.com/macros/s/AKfycbyzU9Xxjx5xUAlEDOaYzPS
 /* Inventá una palabra o frase (sin espacios) y ponela acá Y en el script de Google, en SECRET.
    Sirve para que nadie más que vos pueda leer o escribir tu inventario aunque encuentre el link. */
 const SYNC_SECRET = 'despensamym';
+
+/* ================= PLANILLA EDITABLE DE STOCK, PRECIOS Y LOTES (GOOGLE SHEETS) ================= */
+/* Opcional: pegá acá la URL (/exec) del script sheets-stock-precios.gs para que quede activa
+   automáticamente en todos tus dispositivos. También podés pegarla desde la app en:
+   Productos (o Más) > Planilla de Stock y Precios (Sheets). */
+const SHEET_STOCK_URL = '';
+const SHEET_STOCK_SECRET = SYNC_SECRET;
 
 const LS_KEYS = { products:'caja_products', sales:'caja_sales', sessions:'caja_sessions', customers:'caja_customers', users:'caja_users', payments:'caja_payments', suppliers:'caja_suppliers', purchases:'caja_purchases', combos:'caja_combos', customerPayments:'caja_customerPayments', mermas:'caja_mermas' };
 let products = JSON.parse(localStorage.getItem(LS_KEYS.products) || '[]');
@@ -2272,12 +2376,21 @@ function showScreen(name){
   if(name==='combos') renderCombosList();
   if(name==='codigos') renderCodigosInternos();
   if(name==='mermas') renderMermasList();
+  if(name==='sheetsStock') renderSheetsStockScreen();
   if(name==='vender'){ setTimeout(()=>scanInput.focus(), 50); setTimeout(updateVenderTop, 60); }
 }
 document.querySelectorAll('.nav-btn').forEach(btn=>{
   btn.addEventListener('click', ()=>showScreen(btn.dataset.screen));
 });
 document.getElementById('tileEtiquetas').addEventListener('click', ()=>showScreen('etiquetas'));
+document.getElementById('tileSheetsStock').addEventListener('click', ()=>{
+  document.getElementById('btnSheetsBack').dataset.back = 'mas';
+  showScreen('sheetsStock');
+});
+document.getElementById('btnOpenSheetsStock').addEventListener('click', ()=>{
+  document.getElementById('btnSheetsBack').dataset.back = 'productos';
+  showScreen('sheetsStock');
+});
 document.getElementById('tileCarteles').addEventListener('click', ()=>showScreen('carteles'));
 document.getElementById('tileVinculo').addEventListener('click', ()=>showScreen('vinculo'));
 document.getElementById('tileVentas').addEventListener('click', ()=>showScreen('ventas'));
@@ -2427,7 +2540,7 @@ function escapeHtml(s){ return (s||'').replace(/[&<>"']/g, c=>({"&":"&amp;","<":
 function recalcLotsStock(p){
   p.stock = (p.lots||[]).reduce((a,l)=>a+l.qty, 0);
 }
-function consumeStock(p, qty){
+function consumeStock(p, qty, motivo){
   if(!p || qty<=0) return;
   if(p.hasLots){
     let remaining = qty;
@@ -2450,8 +2563,25 @@ function consumeStock(p, qty){
   }
   p.updatedAt = new Date().toISOString();
   broadcastProductUpsert(p);
+  queueSheetStockMovement({
+    tipo: 'delta',
+    productId: p.id,
+    barcode: p.barcode || '',
+    name: p.name || '',
+    category: p.category || '',
+    cost: p.cost || 0,
+    price: p.price || 0,
+    minStock: p.minStock !== undefined ? p.minStock : 5,
+    soldByWeight: !!p.soldByWeight,
+    hasLots: !!p.hasLots,
+    expiryDate: p.expiryDate || null,
+    stockActual: p.stock || 0,
+    lots: (p.lots || []).map(l=>({...l})),
+    delta: -qty,
+    motivo: motivo || 'Venta en caja'
+  });
 }
-function restoreStock(p, qty){
+function restoreStock(p, qty, motivo){
   if(!p || qty<=0) return;
   if(p.hasLots){
     if(!p.lots) p.lots = [];
@@ -2465,6 +2595,23 @@ function restoreStock(p, qty){
   }
   p.updatedAt = new Date().toISOString();
   broadcastProductUpsert(p);
+  queueSheetStockMovement({
+    tipo: 'delta',
+    productId: p.id,
+    barcode: p.barcode || '',
+    name: p.name || '',
+    category: p.category || '',
+    cost: p.cost || 0,
+    price: p.price || 0,
+    minStock: p.minStock !== undefined ? p.minStock : 5,
+    soldByWeight: !!p.soldByWeight,
+    hasLots: !!p.hasLots,
+    expiryDate: p.expiryDate || null,
+    stockActual: p.stock || 0,
+    lots: (p.lots || []).map(l=>({...l})),
+    delta: qty,
+    motivo: motivo || 'Anulación / devolución'
+  });
 }
 /* ---- ajusta stock de un ítem de venta/devolución: soporta unidad, bulto y combo ---- */
 function adjustStockForItem(item, sign, qty){
@@ -3254,6 +3401,22 @@ document.getElementById('btnSaveProduct').addEventListener('click', ()=>{
     products.push(newP);
     toast('Producto agregado');
     broadcastProductUpsert(newP);
+    queueSheetStockMovement({
+      tipo: 'upsertNuevo',
+      productId: newP.id,
+      barcode: newP.barcode || '',
+      name: newP.name || '',
+      category: newP.category || '',
+      cost: newP.cost || 0,
+      price: newP.price || 0,
+      minStock: newP.minStock !== undefined ? newP.minStock : 5,
+      soldByWeight: !!newP.soldByWeight,
+      hasLots: !!newP.hasLots,
+      expiryDate: newP.expiryDate || null,
+      stockActual: newP.stock || 0,
+      lots: (newP.lots || []).map(l=>({...l})),
+      motivo: 'Producto nuevo en app'
+    });
   }
   save();
   closeModal('modalProducto');
@@ -3435,15 +3598,35 @@ document.getElementById('btnConfirmStockAdd').addEventListener('click', ()=>{
   const p = products.find(x=>x.id===stockAddTargetId);
   const amount = parseFloat(document.getElementById('fStockAdd').value);
   if(!p || !amount){ toast('Ingresá una cantidad válida'); return; }
+  let nuevoLote = null;
   if(p.hasLots){
     if(!p.lots) p.lots = [];
-    p.lots.push({id:uid(), qty:amount, expiryDate: document.getElementById('fStockAddExpiry').value||null});
+    nuevoLote = {id:uid(), qty:amount, expiryDate: document.getElementById('fStockAddExpiry').value||null};
+    p.lots.push(nuevoLote);
     recalcLotsStock(p);
   } else {
     p.stock = (p.stock||0) + amount;
   }
   p.updatedAt = new Date().toISOString();
   broadcastProductUpsert(p);
+  queueSheetStockMovement({
+    tipo: nuevoLote ? 'agregarLote' : 'delta',
+    productId: p.id,
+    barcode: p.barcode || '',
+    name: p.name || '',
+    category: p.category || '',
+    cost: p.cost || 0,
+    price: p.price || 0,
+    minStock: p.minStock !== undefined ? p.minStock : 5,
+    soldByWeight: !!p.soldByWeight,
+    hasLots: !!p.hasLots,
+    expiryDate: p.expiryDate || null,
+    stockActual: p.stock || 0,
+    lots: (p.lots || []).map(l=>({...l})),
+    delta: amount,
+    lote: nuevoLote ? {...nuevoLote} : null,
+    motivo: 'Carga manual de stock'
+  });
   save();
   closeModal('modalStockAdd');
   renderProductList();
@@ -6776,12 +6959,13 @@ document.getElementById('btnConfirmCompra').addEventListener('click', ()=>{
       products.push(p);
     }
     if(!p) return;
+    let loteCreado = null;
     if(p.hasLots || item.expiryDate){
       p.hasLots = true;
       if(!p.lots) p.lots = [];
-      const lote = {id:uid(), qty:item.qty, expiryDate:item.expiryDate||null};
-      p.lots.push(lote);
-      item._lotId = lote.id;
+      loteCreado = {id:uid(), qty:item.qty, expiryDate:item.expiryDate||null};
+      p.lots.push(loteCreado);
+      item._lotId = loteCreado.id;
       recalcLotsStock(p);
     } else {
       p.stock = (p.stock||0) + item.qty;
@@ -6794,6 +6978,24 @@ document.getElementById('btnConfirmCompra').addEventListener('click', ()=>{
     }
     p.updatedAt = new Date().toISOString();
     broadcastProductUpsert(p);
+    queueSheetStockMovement({
+      tipo: !item.productId ? 'upsertNuevo' : (loteCreado ? 'agregarLote' : 'delta'),
+      productId: p.id,
+      barcode: p.barcode || '',
+      name: p.name || '',
+      category: p.category || '',
+      cost: p.cost || 0,
+      price: p.price || 0,
+      minStock: p.minStock !== undefined ? p.minStock : 5,
+      soldByWeight: !!p.soldByWeight,
+      hasLots: !!p.hasLots,
+      expiryDate: p.expiryDate || null,
+      stockActual: p.stock || 0,
+      lots: (p.lots || []).map(l=>({...l})),
+      delta: item.qty,
+      lote: loteCreado ? {...loteCreado} : null,
+      motivo: 'Compra: ' + supplierName
+    });
     itemsResult.push({productId:p.id, productName:p.name, qty:item.qty, unitCost:item.unitCost, total:item.qty*item.unitCost, lotId:item._lotId||null, creado:!item.productId});
   });
 
@@ -6953,7 +7155,7 @@ document.getElementById('btnConfirmMerma').addEventListener('click', ()=>{
   if(qty<=0){ toast('Ingresá una cantidad válida'); return; }
   const stockDisponible = p.stock||0;
   if(qty>stockDisponible){ toast('No hay '+ (p.soldByWeight? qty.toFixed(3)+'kg':qty+' un.') +' en stock (quedan '+(p.soldByWeight? stockDisponible.toFixed(3)+'kg':stockDisponible+' un.')+')'); return; }
-  consumeStock(p, qty);
+  consumeStock(p, qty, 'Merma: ' + (mermaReasonSel || 'pérdida'));
   mermas.push({
     id:uid(), date:new Date().toISOString(), productId:p.id, productName:p.name,
     qty, unitCost:p.cost||0, totalCost:(p.cost||0)*qty, reason:mermaReasonSel,
@@ -7560,6 +7762,706 @@ document.getElementById('btnLeerBalanza').addEventListener('click', async ()=>{
   }
 });
 
+/* ================= PLANILLA GOOGLE SHEETS: STOCK, PRECIOS, COSTOS Y LOTES ================= */
+const LS_SHEET_KEYS = {
+  url: 'caja_sheetStockUrl',
+  secret: 'caja_sheetStockSecret',
+  sheetUrl: 'caja_sheetStockSheetUrl',
+  sheetName: 'caja_sheetStockSheetName',
+  autoDeduct: 'caja_sheetAutoDeduct',
+  queue: 'caja_sheetStockQueue',
+  lastSync: 'caja_sheetStockLastSync'
+};
+
+let _sheetFlushTimer = null;
+let _sheetFlushing = false;
+let _sheetPendingDiff = null; // { items, warnings, nuevosIdsLotes, rawData }
+
+function getSheetStockUrl(){
+  return (localStorage.getItem(LS_SHEET_KEYS.url) || SHEET_STOCK_URL || '').trim();
+}
+function getSheetStockSecret(){
+  return (localStorage.getItem(LS_SHEET_KEYS.secret) || SHEET_STOCK_SECRET || SYNC_SECRET || '').trim();
+}
+function isSheetAutoDeductEnabled(){
+  return localStorage.getItem(LS_SHEET_KEYS.autoDeduct) !== '0';
+}
+function loadSheetStockQueue(){
+  try{ return JSON.parse(localStorage.getItem(LS_SHEET_KEYS.queue) || '[]') || []; }
+  catch(e){ return []; }
+}
+function saveSheetStockQueue(q){
+  try{ localStorage.setItem(LS_SHEET_KEYS.queue, JSON.stringify(q || [])); }catch(e){}
+  updateSheetsShortcutBadge();
+}
+function round2Sheet(n){ return Math.round((Number(n) || 0) * 100) / 100; }
+function round3Sheet(n){ return Math.round((Number(n) || 0) * 1000) / 1000; }
+
+function normFechaISOSheet(v){
+  if(!v) return null;
+  const s = String(v).trim();
+  if(!s) return null;
+  const mIso = s.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/);
+  if(mIso) return mIso[1] + '-' + String(mIso[2]).padStart(2,'0') + '-' + String(mIso[3]).padStart(2,'0');
+  const mLat = s.match(/^(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{2,4})$/);
+  if(mLat){
+    const y = mLat[3].length === 2 ? ('20' + mLat[3]) : mLat[3];
+    return y + '-' + String(mLat[2]).padStart(2,'0') + '-' + String(mLat[1]).padStart(2,'0');
+  }
+  return null;
+}
+function fmtFechaCortaSheet(iso){
+  if(!iso) return 'sin vto.';
+  const p = String(iso).split('-');
+  if(p.length !== 3) return iso;
+  return p[2] + '/' + p[1] + '/' + p[0];
+}
+function lotsCanonicalSheet(list){
+  return (list || [])
+    .filter(l => l && round3Sheet(l.qty) > 0.0001)
+    .map(l => ({ qty: round3Sheet(l.qty), expiryDate: normFechaISOSheet(l.expiryDate) || '' }))
+    .sort((a,b) => {
+      if(a.expiryDate !== b.expiryDate) return (a.expiryDate || '9999-99-99') < (b.expiryDate || '9999-99-99') ? -1 : 1;
+      return a.qty - b.qty;
+    });
+}
+function lotsEqualSheet(a, b){
+  const ca = lotsCanonicalSheet(a);
+  const cb = lotsCanonicalSheet(b);
+  if(ca.length !== cb.length) return false;
+  for(let i = 0; i < ca.length; i++){
+    if(ca[i].expiryDate !== cb[i].expiryDate) return false;
+    if(Math.abs(ca[i].qty - cb[i].qty) > 0.001) return false;
+  }
+  return true;
+}
+function resumenLotesTexto(list){
+  const c = lotsCanonicalSheet(list);
+  if(!c.length) return '0 lotes';
+  const det = c.slice(0, 3).map(l => l.qty + ' (' + fmtFechaCortaSheet(l.expiryDate) + ')').join(' · ');
+  return c.length + (c.length === 1 ? ' lote: ' : ' lotes: ') + det + (c.length > 3 ? '…' : '');
+}
+
+function updateSheetsShortcutBadge(){
+  const btn = document.getElementById('btnOpenSheetsStock');
+  const qLen = loadSheetStockQueue().length;
+  const connected = !!getSheetStockUrl();
+  if(btn){
+    if(!connected){
+      btn.textContent = '📊 Planilla de Stock y Precios (Sheets)';
+    } else if(qLen > 0){
+      btn.textContent = '📊 Planilla Sheets · ⏳ ' + qLen + ' mov. pendiente' + (qLen===1?'':'s');
+    } else {
+      btn.textContent = '📊 Planilla de Stock y Precios (Sheets) · ✓';
+    }
+  }
+  const pBox = document.getElementById('shPendingBox');
+  const pTxt = document.getElementById('shPendingText');
+  if(pBox && pTxt){
+    if(connected && qLen > 0){
+      pBox.style.display = 'block';
+      pTxt.textContent = '⏳ ' + qLen + ' movimiento' + (qLen===1?'':'s') + ' de stock pendiente' + (qLen===1?'':'s') + ' por enviar a Sheets';
+    } else {
+      pBox.style.display = 'none';
+    }
+  }
+}
+
+function queueSheetStockMovement(mov){
+  if(!mov || !getSheetStockUrl() || !isSheetAutoDeductEnabled()) return;
+  const q = loadSheetStockQueue();
+  q.push({ ...mov, fecha: mov.fecha || new Date().toISOString() });
+  saveSheetStockQueue(q);
+  if(_sheetFlushTimer) clearTimeout(_sheetFlushTimer);
+  _sheetFlushTimer = setTimeout(()=>{ flushSheetStockMovements(false); }, 600);
+}
+
+async function flushSheetStockMovements(showFeedback){
+  const url = getSheetStockUrl();
+  if(!url) return false;
+  const q = loadSheetStockQueue();
+  if(!q.length) return true;
+  if(_sheetFlushing) return false;
+  _sheetFlushing = true;
+  let allOk = true;
+  try{
+    while(true){
+      const current = loadSheetStockQueue();
+      if(!current.length) break;
+      const batch = current.slice(0, 60);
+      const resp = await fetch(url, {
+        method: 'POST',
+        headers: {'Content-Type': 'text/plain;charset=utf-8'},
+        body: JSON.stringify({
+          key: getSheetStockSecret(),
+          action: 'aplicarMovimientos',
+          movimientos: batch
+        })
+      });
+      const out = await resp.json().catch(()=>null);
+      if(!out || out.ok !== true){
+        allOk = false;
+        console.warn('Sheets stock no confirmó el envío de movimientos:', out);
+        if(showFeedback) toast('⚠️ ' + (out && out.error ? out.error : 'Sheets no confirmó los movimientos'));
+        break;
+      }
+      if(out.sheetUrl) localStorage.setItem(LS_SHEET_KEYS.sheetUrl, out.sheetUrl);
+      const after = loadSheetStockQueue();
+      after.splice(0, batch.length);
+      saveSheetStockQueue(after);
+    }
+    if(allOk && showFeedback){
+      toast('✓ Movimientos de stock enviados a Google Sheets');
+    }
+  }catch(err){
+    allOk = false;
+    console.warn('Sin conexión para enviar movimientos a Sheets (quedan en cola):', err);
+    if(showFeedback) toast('Sin internet: los movimientos quedan guardados y se envían solos al reconectar');
+  } finally {
+    _sheetFlushing = false;
+    updateSheetsShortcutBadge();
+  }
+  return allOk;
+}
+
+function renderSheetsStockScreen(){
+  const url = getSheetStockUrl();
+  const secret = getSheetStockSecret();
+  const sheetUrl = localStorage.getItem(LS_SHEET_KEYS.sheetUrl) || '';
+  const sheetName = localStorage.getItem(LS_SHEET_KEYS.sheetName) || '';
+  const lastSync = localStorage.getItem(LS_SHEET_KEYS.lastSync) || '';
+
+  const fUrl = document.getElementById('fShUrl');
+  const fSec = document.getElementById('fShSecret');
+  const fAuto = document.getElementById('fShAutoDeduct');
+  const pill = document.getElementById('shStatusPill');
+  const detail = document.getElementById('shStatusDetail');
+  const openBtn = document.getElementById('btnShOpenSheet');
+
+  if(fUrl && document.activeElement !== fUrl) fUrl.value = url;
+  if(fSec && document.activeElement !== fSec) fSec.value = secret;
+  if(fAuto) fAuto.checked = isSheetAutoDeductEnabled();
+
+  if(url){
+    const qLen = loadSheetStockQueue().length;
+    pill.className = 'sh-status-pill ' + (qLen > 0 ? 'pending' : 'ok');
+    pill.textContent = qLen > 0 ? ('Conectado · ' + qLen + ' pend.') : 'Conectado';
+    let msg = sheetName ? ('Planilla vinculada: «' + sheetName + '».') : 'Planilla vinculada y lista para sincronizar.';
+    if(lastSync){
+      try{ msg += ' Última sync: ' + new Date(lastSync).toLocaleString('es-AR') + '.'; }catch(e){}
+    }
+    detail.textContent = msg;
+  } else {
+    pill.className = 'sh-status-pill off';
+    pill.textContent = 'Sin vincular';
+    detail.textContent = 'Editá stock, precios, costos, vencimientos y lotes desde una hoja de Google Sheets. Al vender en la caja, el stock se descuenta automáticamente en la hoja.';
+  }
+
+  if(openBtn){
+    if(sheetUrl){
+      openBtn.href = sheetUrl;
+      openBtn.style.display = 'block';
+    } else {
+      openBtn.style.display = 'none';
+    }
+  }
+  updateSheetsShortcutBadge();
+}
+
+async function testSheetsStockConnection(){
+  const url = (document.getElementById('fShUrl').value || '').trim();
+  const secret = (document.getElementById('fShSecret').value || '').trim() || SYNC_SECRET;
+  if(!url){
+    localStorage.removeItem(LS_SHEET_KEYS.url);
+    localStorage.removeItem(LS_SHEET_KEYS.sheetUrl);
+    localStorage.removeItem(LS_SHEET_KEYS.sheetName);
+    renderSheetsStockScreen();
+    toast('Planilla desvinculada');
+    return;
+  }
+  if(!/^https:\/\/script\.google\.com\/macros\/s\/.+\/exec/i.test(url)){
+    toast('⚠️ Pegá la URL de la Aplicación web que termina en /exec');
+    return;
+  }
+  localStorage.setItem(LS_SHEET_KEYS.url, url);
+  localStorage.setItem(LS_SHEET_KEYS.secret, secret);
+
+  const btn = document.getElementById('btnShSaveTest');
+  const prev = btn.textContent;
+  btn.disabled = true;
+  btn.textContent = '⏳ Probando conexión…';
+  try{
+    const resp = await fetch(url + '?key=' + encodeURIComponent(secret) + '&action=ping');
+    const out = await resp.json().catch(()=>null);
+    if(!out || out.ok !== true){
+      toast('⚠️ ' + (out && out.error ? out.error : 'No respondió bien. Revisá la clave SECRET y permisos de "Cualquier persona".'));
+      return;
+    }
+    if(out.sheetUrl) localStorage.setItem(LS_SHEET_KEYS.sheetUrl, out.sheetUrl);
+    if(out.sheetName) localStorage.setItem(LS_SHEET_KEYS.sheetName, out.sheetName);
+    renderSheetsStockScreen();
+    toast('✓ Conectado a «' + (out.sheetName || 'Google Sheets') + '» (' + (out.productosCount||0) + ' prod., ' + (out.lotesCount||0) + ' lotes)');
+  }catch(err){
+    toast('⚠️ No se pudo conectar. Verificá tu internet y que la URL sea pública ("Cualquier persona").');
+  } finally {
+    btn.disabled = false;
+    btn.textContent = prev;
+  }
+}
+
+async function uploadAllToSheets(){
+  const url = getSheetStockUrl();
+  if(!url){ toast('Primero pegá y guardá la URL de tu Google Sheets abajo'); return; }
+  const btn = document.getElementById('btnShPush');
+  const prev = btn.textContent;
+  btn.disabled = true;
+  btn.textContent = '⏳ Revisando planilla…';
+  try{
+    // Revisar si hay ediciones sin importar en Sheets antes de sobrescribir
+    const pingResp = await fetch(url + '?key=' + encodeURIComponent(getSheetStockSecret()) + '&action=ping');
+    const pingOut = await pingResp.json().catch(()=>null);
+    if(pingOut && pingOut.ok && pingOut.editadosCount > 0){
+      const seguir = confirm(
+        '⚠️ Hay ' + pingOut.editadosCount + ' fila(s) editada(s) en Google Sheets que todavía no trajiste a la app.\n\n' +
+        'Si subís tu inventario ahora, esos cambios en Sheets se van a pisar.\n\n¿Querés subir igual?'
+      );
+      if(!seguir) return;
+    } else if(pingOut && pingOut.ok && pingOut.productosCount > 0){
+      const seguir = confirm(
+        'Esto va a actualizar las pestañas "Productos" y "Lotes" en Google Sheets con los ' +
+        products.filter(p=>!p.deleted).length + ' productos actuales de la app.\n\n¿Continuar?'
+      );
+      if(!seguir) return;
+    }
+
+    btn.textContent = '⏳ Subiendo productos y lotes…';
+    const activos = products.filter(p=>!p.deleted).map(p=>{
+      const { photo, ...rest } = p;
+      return rest;
+    });
+    const resp = await fetch(url, {
+      method: 'POST',
+      headers: {'Content-Type': 'text/plain;charset=utf-8'},
+      body: JSON.stringify({
+        key: getSheetStockSecret(),
+        action: 'exportarTodo',
+        products: activos
+      })
+    });
+    const out = await resp.json().catch(()=>null);
+    if(!out || out.ok !== true){
+      toast('⚠️ ' + (out && out.error ? out.error : 'No se pudo subir el inventario'));
+      return;
+    }
+    if(out.sheetUrl) localStorage.setItem(LS_SHEET_KEYS.sheetUrl, out.sheetUrl);
+    if(out.sheetName) localStorage.setItem(LS_SHEET_KEYS.sheetName, out.sheetName);
+    localStorage.setItem(LS_SHEET_KEYS.lastSync, new Date().toISOString());
+    // Como acabamos de subir la foto completa, limpiamos la cola pendiente
+    saveSheetStockQueue([]);
+    _sheetPendingDiff = null;
+    document.getElementById('shDiffCard').style.display = 'none';
+    renderSheetsStockScreen();
+    toast('✓ Subidos ' + out.productosEscritos + ' productos y ' + out.lotesEscritos + ' lotes a Sheets');
+  }catch(err){
+    toast('⚠️ Error de conexión al subir a Google Sheets');
+  } finally {
+    btn.disabled = false;
+    btn.textContent = prev;
+  }
+}
+
+function computeSheetsDiff(raw){
+  const sheetProds = Array.isArray(raw.productos) ? raw.productos : [];
+  const sheetLotes = Array.isArray(raw.lotes) ? raw.lotes : [];
+  const warnings = [];
+
+  // Mapas locales de productos activos
+  const localById = new Map();
+  const localByBarcode = new Map();
+  const localByName = new Map();
+  products.forEach(p=>{
+    if(!p || p.deleted) return;
+    localById.set(p.id, p);
+    if(p.barcode && codeKey(p.barcode)) localByBarcode.set(codeKey(p.barcode), p);
+    if(p.name) localByName.set(p.name.trim().toLowerCase(), p);
+  });
+
+  // Mapear filas de Productos en Sheets para vincular lotes nuevos incluso de productos recién agregados
+  const sheetProdById = new Map();
+  const sheetProdByBarcode = new Map();
+  const sheetProdByName = new Map();
+  const resolvedSheetProds = sheetProds.map(row=>{
+    let local = row.id ? localById.get(row.id) : null;
+    if(!local && row.barcode && codeKey(row.barcode)){
+      local = localByBarcode.get(codeKey(row.barcode)) || null;
+    }
+    const targetId = local ? local.id : (row.id || ('__new_row_' + row.fila));
+    const entry = { row, local, targetId };
+    sheetProdById.set(targetId, entry);
+    if(row.id) sheetProdById.set(row.id, entry);
+    if(row.barcode && codeKey(row.barcode)) sheetProdByBarcode.set(codeKey(row.barcode), entry);
+    if(row.name) sheetProdByName.set(row.name.trim().toLowerCase(), entry);
+    return entry;
+  });
+
+  // Agrupar lotes por producto destino
+  const lotsByTargetId = new Map();
+  const rawLotsByTargetId = new Map();
+  sheetLotes.forEach(lt=>{
+    let targetEntry = null;
+    if(lt.productId && sheetProdById.has(lt.productId)){
+      targetEntry = sheetProdById.get(lt.productId);
+    } else if(lt.barcode && codeKey(lt.barcode) && sheetProdByBarcode.has(codeKey(lt.barcode))){
+      targetEntry = sheetProdByBarcode.get(codeKey(lt.barcode));
+    } else if(lt.productName && sheetProdByName.has(lt.productName.trim().toLowerCase())){
+      targetEntry = sheetProdByName.get(lt.productName.trim().toLowerCase());
+    }
+
+    let targetId = targetEntry ? targetEntry.targetId : null;
+    if(!targetId){
+      const loc = (lt.productId && localById.get(lt.productId))
+        || (lt.barcode && codeKey(lt.barcode) && localByBarcode.get(codeKey(lt.barcode)))
+        || (lt.productName && localByName.get(lt.productName.trim().toLowerCase()));
+      if(loc) targetId = loc.id;
+    }
+    if(!targetId){
+      warnings.push('Lote fila ' + lt.fila + ' ("' + (lt.productName || lt.barcode || 'sin nombre') + '") no coincide con ningún producto.');
+      return;
+    }
+    if(!rawLotsByTargetId.has(targetId)) rawLotsByTargetId.set(targetId, []);
+    rawLotsByTargetId.get(targetId).push(lt);
+
+    const qty = round3Sheet(lt.qty);
+    if(qty <= 0.0001) return; // cantidad 0 elimina el lote agotado
+    const exp = normFechaISOSheet(lt.expiryDate);
+    if(!lotsByTargetId.has(targetId)) lotsByTargetId.set(targetId, []);
+    lotsByTargetId.get(targetId).push({
+      id: lt.lotId || uid(),
+      qty,
+      expiryDate: exp,
+      _fila: lt.fila,
+      _needWriteBack: !lt.productId || !lt.lotId
+    });
+  });
+
+  const usedBarcodes = new Map();
+  products.forEach(p=>{
+    if(!p || p.deleted || !p.barcode) return;
+    const k = codeKey(p.barcode);
+    if(k) usedBarcodes.set(k, p.id);
+  });
+
+  const items = [];
+  const nuevosIdsLotes = [];
+
+  resolvedSheetProds.forEach(({ row, local, targetId })=>{
+    const name = String(row.name || '').trim();
+    if(!name){
+      if(local) warnings.push('Fila ' + row.fila + ' de Productos quedó sin nombre y se omitió.');
+      return;
+    }
+
+    const barcode = String(row.barcode || '').trim();
+    const category = String(row.category || '').trim();
+    const cost = Math.max(0, round2Sheet(row.cost));
+    const price = Math.max(0, round2Sheet(row.price));
+    const minStock = Math.max(0, round3Sheet(row.minStock !== undefined ? row.minStock : 5));
+    const soldByWeight = !!row.soldByWeight;
+
+    const prodLots = lotsByTargetId.get(targetId) || [];
+    const hadAnyLotRow = rawLotsByTargetId.has(targetId);
+    const nextHasLots = prodLots.length > 0 || !!row.hasLots;
+    let nextLots = [];
+    let nextStock = 0;
+    let nextExpiry = null;
+    let extraNote = '';
+
+    if(nextHasLots){
+      nextLots = prodLots.map(l => ({ id: l.id, qty: l.qty, expiryDate: l.expiryDate }));
+      nextStock = round3Sheet(nextLots.reduce((a, l) => a + l.qty, 0));
+      nextExpiry = null;
+      if(!row.stockEsFormula && hadAnyLotRow && Math.abs(round3Sheet(row.stock) - nextStock) > 0.001){
+        extraNote = 'Usa lotes: el stock se calcula desde la pestaña Lotes (' + nextStock + ')';
+      }
+    } else {
+      nextStock = Math.max(0, round3Sheet(row.stock));
+      nextExpiry = normFechaISOSheet(row.expiryDate);
+    }
+
+    // Validar código de barras duplicado
+    const bk = barcode ? codeKey(barcode) : '';
+    if(bk){
+      const ownerId = usedBarcodes.get(bk);
+      if(ownerId && (!local || ownerId !== local.id)){
+        warnings.push('Fila ' + row.fila + ' ("' + name + '"): código ' + barcode + ' duplicado con otro producto; se omitió.');
+        return;
+      }
+    }
+
+    if(!local){
+      const newId = uid();
+      if(bk) usedBarcodes.set(bk, newId);
+      prodLots.forEach(l=>{
+        nuevosIdsLotes.push({ fila: l._fila, productId: newId, lotId: l.id, barcode, productName: name });
+      });
+      const chips = [
+        { cls: 'new', text: 'Nuevo producto' },
+        { cls: '', text: 'Precio: ' + fmt(price) }
+      ];
+      if(cost > 0) chips.push({ cls: '', text: 'Costo: ' + fmt(cost) });
+      chips.push({ cls: '', text: 'Stock: ' + nextStock + (soldByWeight ? ' kg' : '') });
+      if(nextHasLots && nextLots.length) chips.push({ cls: '', text: resumenLotesTexto(nextLots) });
+      else if(nextExpiry) chips.push({ cls: '', text: 'Vence: ' + fmtFechaCortaSheet(nextExpiry) });
+
+      items.push({
+        isNew: true,
+        fila: row.fila,
+        newId,
+        name, barcode, category, cost, price, stock: nextStock, minStock,
+        expiryDate: nextExpiry, hasLots: nextHasLots, lots: nextLots, soldByWeight,
+        chips
+      });
+      return;
+    }
+
+    // Producto existente: detectar diferencias reales
+    const chips = [];
+    if(name !== (local.name || '')) chips.push({ cls: '', text: 'Nombre: ' + (local.name||'') + ' → ' + name });
+    if(category !== (local.category || '')) chips.push({ cls: '', text: 'Categoría: ' + (local.category||'—') + ' → ' + (category||'—') });
+    if(barcode !== (local.barcode || '')) chips.push({ cls: '', text: 'Código: ' + (local.barcode||'—') + ' → ' + (barcode||'—') });
+    if(Math.abs(cost - round2Sheet(local.cost || 0)) > 0.005) chips.push({ cls: '', text: 'Costo: ' + fmt(local.cost||0) + ' → ' + fmt(cost) });
+    if(Math.abs(price - round2Sheet(local.price || 0)) > 0.005) chips.push({ cls: '', text: 'Precio: ' + fmt(local.price||0) + ' → ' + fmt(price) });
+    if(Math.abs(nextStock - round3Sheet(local.stock || 0)) > 0.001) chips.push({ cls: '', text: 'Stock: ' + round3Sheet(local.stock||0) + ' → ' + nextStock });
+    if(Math.abs(minStock - round3Sheet(local.minStock !== undefined ? local.minStock : 5)) > 0.001) chips.push({ cls: '', text: 'Mín: ' + (local.minStock||5) + ' → ' + minStock });
+    if(soldByWeight !== !!local.soldByWeight) chips.push({ cls: '', text: 'Por peso: ' + (local.soldByWeight?'Sí':'No') + ' → ' + (soldByWeight?'Sí':'No') });
+
+    const lotsChanged = (nextHasLots !== !!local.hasLots) || (nextHasLots && !lotsEqualSheet(local.lots || [], nextLots));
+    if(lotsChanged){
+      if(nextHasLots){
+        chips.push({ cls: '', text: 'Lotes: ' + resumenLotesTexto(nextLots) });
+      } else {
+        chips.push({ cls: '', text: 'Usa lotes: Sí → No' });
+      }
+    }
+    if(!nextHasLots && (nextExpiry || '') !== (normFechaISOSheet(local.expiryDate) || '')){
+      chips.push({ cls: '', text: 'Vence: ' + fmtFechaCortaSheet(local.expiryDate) + ' → ' + fmtFechaCortaSheet(nextExpiry) });
+    }
+    if(extraNote) chips.push({ cls: 'warn', text: extraNote });
+
+    // Si hay filas nuevas en Lotes sin ID Producto/ID Lote, recordar escribirles el ID
+    prodLots.forEach(l=>{
+      if(l._needWriteBack){
+        nuevosIdsLotes.push({ fila: l._fila, productId: local.id, lotId: l.id, barcode, productName: name });
+      }
+    });
+
+    if(!chips.length) return;
+    if(bk) usedBarcodes.set(bk, local.id);
+
+    items.push({
+      isNew: false,
+      fila: row.fila,
+      localId: local.id,
+      priceChanged: Math.abs(price - round2Sheet(local.price || 0)) > 0.005,
+      name, barcode, category, cost, price, stock: nextStock, minStock,
+      expiryDate: nextExpiry, hasLots: nextHasLots, lots: nextLots, soldByWeight,
+      chips
+    });
+  });
+
+  return { items, warnings, nuevosIdsLotes };
+}
+
+async function fetchChangesFromSheets(){
+  const url = getSheetStockUrl();
+  if(!url){ toast('Primero pegá y guardá la URL de tu Google Sheets abajo'); return; }
+  const btn = document.getElementById('btnShPull');
+  const prev = btn.textContent;
+  btn.disabled = true;
+  btn.textContent = '⏳ Leyendo Google Sheets…';
+  try{
+    // Primero empujar ventas pendientes para no pisar un descuento reciente
+    if(loadSheetStockQueue().length > 0){
+      btn.textContent = '⏳ Enviando ventas pendientes primero…';
+      await flushSheetStockMovements(false);
+      btn.textContent = '⏳ Leyendo Google Sheets…';
+    }
+
+    const resp = await fetch(url + '?key=' + encodeURIComponent(getSheetStockSecret()) + '&action=leerTodo');
+    const raw = await resp.json().catch(()=>null);
+    if(!raw || raw.ok !== true){
+      toast('⚠️ ' + (raw && raw.error ? raw.error : 'No se pudo leer la planilla'));
+      return;
+    }
+    if(raw.sheetUrl) localStorage.setItem(LS_SHEET_KEYS.sheetUrl, raw.sheetUrl);
+    if(raw.sheetName) localStorage.setItem(LS_SHEET_KEYS.sheetName, raw.sheetName);
+
+    const diff = computeSheetsDiff(raw);
+    _sheetPendingDiff = { ...diff, rawData: raw };
+    renderSheetsDiffPreview(diff);
+    renderSheetsStockScreen();
+  }catch(err){
+    toast('⚠️ Sin conexión con Google Sheets');
+  } finally {
+    btn.disabled = false;
+    btn.textContent = prev;
+  }
+}
+
+function renderSheetsDiffPreview(diff){
+  const card = document.getElementById('shDiffCard');
+  const sum = document.getElementById('shDiffSummary');
+  const warnBox = document.getElementById('shDiffWarnings');
+  const list = document.getElementById('shDiffList');
+  const applyBtn = document.getElementById('btnShApplyDiff');
+
+  if(!diff.items.length){
+    card.style.display = 'none';
+    if(diff.warnings.length){
+      toast('Sin cambios aplicables (' + diff.warnings.length + ' aviso(s))');
+    } else {
+      toast('✓ Tu app ya está al día con Google Sheets (sin cambios)');
+    }
+    return;
+  }
+
+  const cantNuevos = diff.items.filter(x=>x.isNew).length;
+  const cantMod = diff.items.length - cantNuevos;
+  const partes = [];
+  if(cantMod > 0) partes.push(cantMod + ' producto' + (cantMod===1?'':'s') + ' modificado' + (cantMod===1?'':'s'));
+  if(cantNuevos > 0) partes.push(cantNuevos + ' nuevo' + (cantNuevos===1?'':'s'));
+  sum.textContent = partes.join(' · ') + '. Revisá y confirmá para aplicar en la caja y sincronizar con todos tus dispositivos.';
+
+  if(diff.warnings.length){
+    warnBox.style.display = 'block';
+    warnBox.innerHTML = diff.warnings.map(w => '⚠️ ' + escapeHtml(w)).join('<br>');
+  } else {
+    warnBox.style.display = 'none';
+  }
+
+  list.innerHTML = diff.items.map(it => {
+    const chipsHtml = it.chips.map(c => '<span class="sh-chip ' + (c.cls||'') + '">' + escapeHtml(c.text) + '</span>').join('');
+    return '<div class="sh-diff-item">' +
+      '<div class="sh-diff-head">' +
+        '<div class="sh-diff-name">' + escapeHtml(it.name) + '</div>' +
+        (it.barcode ? '<div class="sh-diff-code">' + escapeHtml(it.barcode) + '</div>' : '') +
+      '</div>' +
+      '<div class="sh-diff-chips">' + chipsHtml + '</div>' +
+    '</div>';
+  }).join('');
+
+  applyBtn.textContent = '✅ Aplicar ' + diff.items.length + ' cambio' + (diff.items.length===1?'':'s');
+  card.style.display = 'block';
+  card.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+}
+
+async function applySheetsChanges(){
+  if(!_sheetPendingDiff || !_sheetPendingDiff.items.length) return;
+  const diff = _sheetPendingDiff;
+  const ahora = new Date().toISOString();
+  const nuevosIdsProductos = [];
+  let modCount = 0;
+  let newCount = 0;
+
+  diff.items.forEach(it=>{
+    if(it.isNew){
+      const newP = {
+        id: it.newId,
+        name: it.name,
+        barcode: it.barcode,
+        price: it.price,
+        cost: it.cost,
+        stock: it.stock,
+        minStock: it.minStock,
+        category: it.category,
+        description: '',
+        soldByWeight: it.soldByWeight,
+        expiryDate: it.expiryDate,
+        hasLots: it.hasLots,
+        lots: it.lots.map(l=>({...l})),
+        internalCode: '',
+        packQty: null,
+        packBarcode: '',
+        packPrice: 0,
+        specs: '',
+        promo: null,
+        photo: null,
+        updatedAt: ahora
+      };
+      products.push(newP);
+      marcarEtiquetaPendiente(newP, 'nuevo');
+      nuevosIdsProductos.push({ fila: it.fila, id: newP.id, name: newP.name });
+      newCount++;
+    } else {
+      const p = products.find(x=>x.id===it.localId);
+      if(!p) return;
+      p.name = it.name;
+      p.barcode = it.barcode;
+      p.category = it.category;
+      p.cost = it.cost;
+      p.price = it.price;
+      p.stock = it.stock;
+      p.minStock = it.minStock;
+      p.soldByWeight = it.soldByWeight;
+      p.hasLots = it.hasLots;
+      p.lots = it.hasLots ? it.lots.map(l=>({...l})) : [];
+      p.expiryDate = it.hasLots ? null : it.expiryDate;
+      p.updatedAt = ahora;
+      if(it.priceChanged) marcarEtiquetaPendiente(p, 'precio');
+      modCount++;
+    }
+  });
+
+  save();
+  sendFullSync();
+  renderProductList();
+  renderTicket();
+  renderAlerts();
+  refreshAlertBadge();
+
+  localStorage.setItem(LS_SHEET_KEYS.lastSync, ahora);
+  document.getElementById('shDiffCard').style.display = 'none';
+  _sheetPendingDiff = null;
+  renderSheetsStockScreen();
+
+  // Confirmar en Google Sheets (escribe IDs nuevos, restaura fórmulas SUMIF y limpia marca "Editado en Sheets")
+  const url = getSheetStockUrl();
+  if(url){
+    fetch(url, {
+      method: 'POST',
+      headers: {'Content-Type': 'text/plain;charset=utf-8'},
+      body: JSON.stringify({
+        key: getSheetStockSecret(),
+        action: 'confirmarImportacion',
+        nuevosIdsProductos,
+        nuevosIdsLotes: diff.nuevosIdsLotes || [],
+        limpiarEditados: true
+      })
+    }).catch(()=>{});
+  }
+
+  const msg = [];
+  if(modCount) msg.push(modCount + ' actualizado' + (modCount===1?'':'s'));
+  if(newCount) msg.push(newCount + ' agregado' + (newCount===1?'':'s'));
+  toast('✓ Cambios aplicados: ' + msg.join(' y '));
+}
+
+document.getElementById('btnShSaveTest').addEventListener('click', testSheetsStockConnection);
+document.getElementById('btnShPull').addEventListener('click', fetchChangesFromSheets);
+document.getElementById('btnShPush').addEventListener('click', uploadAllToSheets);
+document.getElementById('btnShApplyDiff').addEventListener('click', applySheetsChanges);
+document.getElementById('btnShCancelDiff').addEventListener('click', ()=>{
+  _sheetPendingDiff = null;
+  document.getElementById('shDiffCard').style.display = 'none';
+});
+document.getElementById('btnShFlushPending').addEventListener('click', ()=>flushSheetStockMovements(true));
+document.getElementById('fShAutoDeduct').addEventListener('change', (e)=>{
+  localStorage.setItem(LS_SHEET_KEYS.autoDeduct, e.target.checked ? '1' : '0');
+  toast(e.target.checked ? 'Descuento automático en Sheets activado' : 'Descuento automático en Sheets pausado');
+});
+window.addEventListener('online', ()=>{ flushSheetStockMovements(false); });
+updateSheetsShortcutBadge();
+
 /* ================= INIT ================= */
 document.getElementById('btnFullscreen').addEventListener('click', ()=>{
   if(!document.fullscreenElement){
@@ -7588,12 +8490,14 @@ if('serviceWorker' in navigator){
   updateSessionPill();
   refreshAlertBadge();
   checkLoginGate();
+  flushSheetStockMovements(false);
   setTimeout(checkAutoBackup, 4000);
 })();
 
 /* ---- botón actualizar (primero trae de la nube si hay conexión, y re-dibuja) ---- */
 async function refreshAllData(silent){
   await syncFromCloud();
+  flushSheetStockMovements(false);
   products = JSON.parse(localStorage.getItem(LS_KEYS.products) || '[]');
   sales = JSON.parse(localStorage.getItem(LS_KEYS.sales) || '[]');
   sessions = JSON.parse(localStorage.getItem(LS_KEYS.sessions) || '[]');
@@ -7622,6 +8526,7 @@ async function refreshAllData(silent){
     if(name==='codigos') renderCodigosInternos();
     if(name==='mermas') renderMermasList();
     if(name==='etiquetas') renderTagPickList();
+    if(name==='sheetsStock') renderSheetsStockScreen();
   }
   if(!silent) toast('Datos actualizados');
 }
