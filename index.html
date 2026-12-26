@@ -1502,15 +1502,14 @@
         <button type="button" class="btn btn-primary" id="btnShSaveTest">Guardar y probar conexión</button>
 
         <details style="margin-top:12px;">
-          <summary style="font-size:12.5px; font-weight:700; cursor:pointer; color:var(--good);">¿Cómo creo y conecto la planilla nueva? (4 pasos)</summary>
+          <summary style="font-size:12.5px; font-weight:700; cursor:pointer; color:var(--good);">¿Cómo activar las pestañas en mi Google Sheets? (3 pasos)</summary>
           <ol class="sh-steps">
-            <li>Creá una hoja nueva en Google Sheets (<strong>sheets.new</strong>).</li>
-            <li>Entrá a <strong>Extensiones → Apps Script</strong>, borrá lo que aparece y pegá el archivo <code>sheets-stock-precios.gs</code> del repositorio.</li>
-            <li>Tocá <strong>Implementar → Nueva implementación → Aplicación web</strong> (Ejecutar como: <em>Yo</em> · Acceso: <em>Cualquier persona</em>) y copiá la URL que termina en <code>/exec</code>.</li>
-            <li>Pegá esa URL acá arriba, tocá <strong>Guardar y probar conexión</strong> y después <strong>Subir todo mi inventario a Sheets</strong>.</li>
+            <li>Abrí tu Google Sheets actual → <strong>Extensiones → Apps Script</strong>, borrá todo lo que hay en <code>Código.gs</code> y pegá el archivo <code>Codigo.gs</code> del repositorio. Guardá (<strong>Ctrl + S</strong>).</li>
+            <li>Tocá <strong>Implementar → Administrar implementaciones → ✏️ → Versión: Nueva versión → Implementar</strong>. <em>(No cambia tu link ni borra tu clave de Gemini.)</em></li>
+            <li>Listo: la app ya queda conectada sola. Tocá <strong>⬆️ Subir todo mi inventario a Sheets</strong> (o usá el menú <em>🏪 Despensa</em> dentro de la planilla) para llenar <strong>Productos</strong> y <strong>Lotes</strong>.</li>
           </ol>
           <p style="font-size:11.5px; color:var(--ink-soft); margin:8px 0 0;">
-            La hoja tiene 3 pestañas: <strong>Productos</strong> (precio, costo, stock, vencimiento), <strong>Lotes</strong> (vencimiento por lote) y <strong>Movimientos</strong> (descuentos automáticos de caja). No toca tu sincronización principal ni el lector de facturas.
+            Agrega 3 pestañas nuevas junto a <code>data</code>: <strong>Productos</strong> (precio, costo, stock, vencimiento), <strong>Lotes</strong> (vencimiento por lote) y <strong>Movimientos</strong> (descuentos automáticos de caja). Si preferís usar otra planilla distinta, pegá su URL <code>/exec</code> arriba.
           </p>
         </details>
       </div>
@@ -2144,7 +2143,7 @@
 <script src="https://cdnjs.cloudflare.com/ajax/libs/JsBarcode/3.11.6/JsBarcode.all.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
 <script>
-const APP_VERSION = '2026-12-26 · planilla Sheets stock y precios';
+const APP_VERSION = '2026-12-26 · planilla Sheets integrada';
 /* ================= ESTADO / PERSISTENCIA ================= */
 /* ================= SINCRONIZACIÓN CON GOOGLE SHEETS ================= */
 /* Pegá acá la URL que te da Google Apps Script al hacer "Implementar > Nueva implementación".
@@ -2155,10 +2154,10 @@ const SYNC_URL = 'https://script.google.com/macros/s/AKfycbyzU9Xxjx5xUAlEDOaYzPS
 const SYNC_SECRET = 'despensamym';
 
 /* ================= PLANILLA EDITABLE DE STOCK, PRECIOS Y LOTES (GOOGLE SHEETS) ================= */
-/* Opcional: pegá acá la URL (/exec) del script sheets-stock-precios.gs para que quede activa
-   automáticamente en todos tus dispositivos. También podés pegarla desde la app en:
-   Productos (o Más) > Planilla de Stock y Precios (Sheets). */
-const SHEET_STOCK_URL = '';
+/* Por defecto usa tu mismo Google Sheets (SYNC_URL) con el Código.gs unificado (pestañas
+   Productos, Lotes y Movimientos junto a data). Si preferís otra planilla aparte, podés
+   pegar su URL desde la app en: Productos (o Más) > Planilla de Stock y Precios (Sheets). */
+const SHEET_STOCK_URL = SYNC_URL;
 const SHEET_STOCK_SECRET = SYNC_SECRET;
 
 const LS_KEYS = { products:'caja_products', sales:'caja_sales', sessions:'caja_sessions', customers:'caja_customers', users:'caja_users', payments:'caja_payments', suppliers:'caja_suppliers', purchases:'caja_purchases', combos:'caja_combos', customerPayments:'caja_customerPayments', mermas:'caja_mermas' };
@@ -7768,6 +7767,7 @@ const LS_SHEET_KEYS = {
   secret: 'caja_sheetStockSecret',
   sheetUrl: 'caja_sheetStockSheetUrl',
   sheetName: 'caja_sheetStockSheetName',
+  readyUrl: 'caja_sheetStockReadyUrl',
   autoDeduct: 'caja_sheetAutoDeduct',
   queue: 'caja_sheetStockQueue',
   lastSync: 'caja_sheetStockLastSync'
@@ -7775,6 +7775,7 @@ const LS_SHEET_KEYS = {
 
 let _sheetFlushTimer = null;
 let _sheetFlushing = false;
+let _sheetPinging = false;
 let _sheetPendingDiff = null; // { items, warnings, nuevosIdsLotes, rawData }
 
 function getSheetStockUrl(){
@@ -7782,6 +7783,10 @@ function getSheetStockUrl(){
 }
 function getSheetStockSecret(){
   return (localStorage.getItem(LS_SHEET_KEYS.secret) || SHEET_STOCK_SECRET || SYNC_SECRET || '').trim();
+}
+function isSheetStockReady(){
+  const url = getSheetStockUrl();
+  return !!url && localStorage.getItem(LS_SHEET_KEYS.readyUrl) === url;
 }
 function isSheetAutoDeductEnabled(){
   return localStorage.getItem(LS_SHEET_KEYS.autoDeduct) !== '0';
@@ -7842,12 +7847,44 @@ function resumenLotesTexto(list){
   return c.length + (c.length === 1 ? ' lote: ' : ' lotes: ') + det + (c.length > 3 ? '…' : '');
 }
 
+async function verifySheetsStockReady(silent){
+  const url = getSheetStockUrl();
+  if(!url) return { ready: false, reason: 'no_url' };
+  if(_sheetPinging) return { ready: isSheetStockReady(), reason: 'busy' };
+  _sheetPinging = true;
+  try{
+    const resp = await fetch(url + '?key=' + encodeURIComponent(getSheetStockSecret()) + '&action=ping');
+    const out = await resp.json().catch(()=>null);
+    if(out && out.ok === true && typeof out.productosCount === 'number'){
+      localStorage.setItem(LS_SHEET_KEYS.readyUrl, url);
+      if(out.sheetUrl) localStorage.setItem(LS_SHEET_KEYS.sheetUrl, out.sheetUrl);
+      if(out.sheetName) localStorage.setItem(LS_SHEET_KEYS.sheetName, out.sheetName);
+      updateSheetsShortcutBadge();
+      return { ready: true, out };
+    }
+    // El Apps Script todavía es la versión vieja (no conoce action=ping): no enviar POST nunca
+    localStorage.removeItem(LS_SHEET_KEYS.readyUrl);
+    if(!silent){
+      const errMsg = (out && out.error)
+        ? out.error
+        : 'Todavía tenés el Código.gs anterior en Google Sheets. Pegá el nuevo Codigo.gs y publicá una "Nueva versión".';
+      toast('⚠️ ' + errMsg);
+    }
+    return { ready: false, outdated: true, out };
+  }catch(err){
+    if(!silent) toast('⚠️ No se pudo conectar con Google Sheets. Verificá tu internet.');
+    return { ready: false, offline: true };
+  } finally {
+    _sheetPinging = false;
+  }
+}
+
 function updateSheetsShortcutBadge(){
   const btn = document.getElementById('btnOpenSheetsStock');
   const qLen = loadSheetStockQueue().length;
-  const connected = !!getSheetStockUrl();
+  const ready = isSheetStockReady();
   if(btn){
-    if(!connected){
+    if(!ready){
       btn.textContent = '📊 Planilla de Stock y Precios (Sheets)';
     } else if(qLen > 0){
       btn.textContent = '📊 Planilla Sheets · ⏳ ' + qLen + ' mov. pendiente' + (qLen===1?'':'s');
@@ -7858,7 +7895,7 @@ function updateSheetsShortcutBadge(){
   const pBox = document.getElementById('shPendingBox');
   const pTxt = document.getElementById('shPendingText');
   if(pBox && pTxt){
-    if(connected && qLen > 0){
+    if(ready && qLen > 0){
       pBox.style.display = 'block';
       pTxt.textContent = '⏳ ' + qLen + ' movimiento' + (qLen===1?'':'s') + ' de stock pendiente' + (qLen===1?'':'s') + ' por enviar a Sheets';
     } else {
@@ -7868,7 +7905,7 @@ function updateSheetsShortcutBadge(){
 }
 
 function queueSheetStockMovement(mov){
-  if(!mov || !getSheetStockUrl() || !isSheetAutoDeductEnabled()) return;
+  if(!mov || !isSheetStockReady() || !isSheetAutoDeductEnabled()) return;
   const q = loadSheetStockQueue();
   q.push({ ...mov, fecha: mov.fecha || new Date().toISOString() });
   saveSheetStockQueue(q);
@@ -7878,7 +7915,7 @@ function queueSheetStockMovement(mov){
 
 async function flushSheetStockMovements(showFeedback){
   const url = getSheetStockUrl();
-  if(!url) return false;
+  if(!url || !isSheetStockReady()) return false;
   const q = loadSheetStockQueue();
   if(!q.length) return true;
   if(_sheetFlushing) return false;
@@ -7927,6 +7964,7 @@ async function flushSheetStockMovements(showFeedback){
 function renderSheetsStockScreen(){
   const url = getSheetStockUrl();
   const secret = getSheetStockSecret();
+  const ready = isSheetStockReady();
   const sheetUrl = localStorage.getItem(LS_SHEET_KEYS.sheetUrl) || '';
   const sheetName = localStorage.getItem(LS_SHEET_KEYS.sheetName) || '';
   const lastSync = localStorage.getItem(LS_SHEET_KEYS.lastSync) || '';
@@ -7942,7 +7980,7 @@ function renderSheetsStockScreen(){
   if(fSec && document.activeElement !== fSec) fSec.value = secret;
   if(fAuto) fAuto.checked = isSheetAutoDeductEnabled();
 
-  if(url){
+  if(url && ready){
     const qLen = loadSheetStockQueue().length;
     pill.className = 'sh-status-pill ' + (qLen > 0 ? 'pending' : 'ok');
     pill.textContent = qLen > 0 ? ('Conectado · ' + qLen + ' pend.') : 'Conectado';
@@ -7951,6 +7989,12 @@ function renderSheetsStockScreen(){
       try{ msg += ' Última sync: ' + new Date(lastSync).toLocaleString('es-AR') + '.'; }catch(e){}
     }
     detail.textContent = msg;
+  } else if(url && !ready){
+    pill.className = 'sh-status-pill pending';
+    pill.textContent = 'Falta actualizar Código.gs';
+    detail.textContent = 'Pegá el archivo Codigo.gs del repositorio en tu Google Sheets (Extensiones → Apps Script → Implementar → Administrar implementaciones → Nueva versión) y tocá "Guardar y probar conexión".';
+    // Re-chequear silenciosamente por si ya actualizó Código.gs
+    verifySheetsStockReady(true).then(res=>{ if(res && res.ready) renderSheetsStockScreen(); });
   } else {
     pill.className = 'sh-status-pill off';
     pill.textContent = 'Sin vincular';
@@ -7958,7 +8002,7 @@ function renderSheetsStockScreen(){
   }
 
   if(openBtn){
-    if(sheetUrl){
+    if(sheetUrl && ready){
       openBtn.href = sheetUrl;
       openBtn.style.display = 'block';
     } else {
@@ -7975,8 +8019,9 @@ async function testSheetsStockConnection(){
     localStorage.removeItem(LS_SHEET_KEYS.url);
     localStorage.removeItem(LS_SHEET_KEYS.sheetUrl);
     localStorage.removeItem(LS_SHEET_KEYS.sheetName);
+    localStorage.removeItem(LS_SHEET_KEYS.readyUrl);
     renderSheetsStockScreen();
-    toast('Planilla desvinculada');
+    toast('Se restauró la conexión por defecto');
     return;
   }
   if(!/^https:\/\/script\.google\.com\/macros\/s\/.+\/exec/i.test(url)){
@@ -7991,18 +8036,12 @@ async function testSheetsStockConnection(){
   btn.disabled = true;
   btn.textContent = '⏳ Probando conexión…';
   try{
-    const resp = await fetch(url + '?key=' + encodeURIComponent(secret) + '&action=ping');
-    const out = await resp.json().catch(()=>null);
-    if(!out || out.ok !== true){
-      toast('⚠️ ' + (out && out.error ? out.error : 'No respondió bien. Revisá la clave SECRET y permisos de "Cualquier persona".'));
-      return;
-    }
-    if(out.sheetUrl) localStorage.setItem(LS_SHEET_KEYS.sheetUrl, out.sheetUrl);
-    if(out.sheetName) localStorage.setItem(LS_SHEET_KEYS.sheetName, out.sheetName);
+    const res = await verifySheetsStockReady(false);
     renderSheetsStockScreen();
-    toast('✓ Conectado a «' + (out.sheetName || 'Google Sheets') + '» (' + (out.productosCount||0) + ' prod., ' + (out.lotesCount||0) + ' lotes)');
-  }catch(err){
-    toast('⚠️ No se pudo conectar. Verificá tu internet y que la URL sea pública ("Cualquier persona").');
+    if(res && res.ready){
+      const out = res.out || {};
+      toast('✓ Conectado a «' + (out.sheetName || 'Google Sheets') + '» (' + (out.productosCount||0) + ' prod., ' + (out.lotesCount||0) + ' lotes)');
+    }
   } finally {
     btn.disabled = false;
     btn.textContent = prev;
@@ -8017,16 +8056,20 @@ async function uploadAllToSheets(){
   btn.disabled = true;
   btn.textContent = '⏳ Revisando planilla…';
   try{
-    // Revisar si hay ediciones sin importar en Sheets antes de sobrescribir
-    const pingResp = await fetch(url + '?key=' + encodeURIComponent(getSheetStockSecret()) + '&action=ping');
-    const pingOut = await pingResp.json().catch(()=>null);
-    if(pingOut && pingOut.ok && pingOut.editadosCount > 0){
+    // Verificar primero que Código.gs esté actualizado (nunca mandar POST a la versión vieja)
+    const check = await verifySheetsStockReady(false);
+    if(!check || !check.ready){
+      renderSheetsStockScreen();
+      return;
+    }
+    const pingOut = check.out || {};
+    if(pingOut.editadosCount > 0){
       const seguir = confirm(
         '⚠️ Hay ' + pingOut.editadosCount + ' fila(s) editada(s) en Google Sheets que todavía no trajiste a la app.\n\n' +
         'Si subís tu inventario ahora, esos cambios en Sheets se van a pisar.\n\n¿Querés subir igual?'
       );
       if(!seguir) return;
-    } else if(pingOut && pingOut.ok && pingOut.productosCount > 0){
+    } else if(pingOut.productosCount > 0){
       const seguir = confirm(
         'Esto va a actualizar las pestañas "Productos" y "Lotes" en Google Sheets con los ' +
         products.filter(p=>!p.deleted).length + ' productos actuales de la app.\n\n¿Continuar?'
@@ -8280,6 +8323,11 @@ async function fetchChangesFromSheets(){
   btn.disabled = true;
   btn.textContent = '⏳ Leyendo Google Sheets…';
   try{
+    const check = await verifySheetsStockReady(false);
+    if(!check || !check.ready){
+      renderSheetsStockScreen();
+      return;
+    }
     // Primero empujar ventas pendientes para no pisar un descuento reciente
     if(loadSheetStockQueue().length > 0){
       btn.textContent = '⏳ Enviando ventas pendientes primero…';
@@ -8426,7 +8474,7 @@ async function applySheetsChanges(){
 
   // Confirmar en Google Sheets (escribe IDs nuevos, restaura fórmulas SUMIF y limpia marca "Editado en Sheets")
   const url = getSheetStockUrl();
-  if(url){
+  if(url && isSheetStockReady()){
     fetch(url, {
       method: 'POST',
       headers: {'Content-Type': 'text/plain;charset=utf-8'},
@@ -8490,7 +8538,7 @@ if('serviceWorker' in navigator){
   updateSessionPill();
   refreshAlertBadge();
   checkLoginGate();
-  flushSheetStockMovements(false);
+  verifySheetsStockReady(true).then(r=>{ if(r && r.ready) flushSheetStockMovements(false); });
   setTimeout(checkAutoBackup, 4000);
 })();
 

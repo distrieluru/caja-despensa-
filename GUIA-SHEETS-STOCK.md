@@ -1,44 +1,31 @@
 # Planilla de Stock, Precios y Vencimientos en Google Sheets
 
-Esta guía explica cómo conectar una **hoja de Google Sheets nueva** (aparte de la sincronización principal y del lector de facturas) para editar **stock, precios, costos, vencimientos y lotes** de forma masiva desde la compu o el celular, mientras la caja descuenta el stock automáticamente en la hoja cada vez que vendés.
+Esta guía explica cómo activar las **pestañas editables** (`Productos`, `Lotes` y `Movimientos`) directamente en tu **mismo Google Sheets actual**, sin perder la sincronización (`data`), sin tocar tu clave de Gemini para leer facturas y **sin cambiar el link** en la compu ni en el celular.
 
 ---
 
-## Paso 1: Crear la planilla y pegar el script (solo una vez)
+## Cómo activarlo en 3 pasos (una sola vez)
 
-1. Abrí **[sheets.new](https://sheets.new)** en Google Drive (se crea una planilla nueva) y ponele un nombre, por ejemplo: `Stock y Precios Despensa`.
-2. En el menú superior, entrá a **Extensiones → Apps Script**.
-3. Borrá todo lo que aparece en el editor y pegá el contenido completo del archivo [`sheets-stock-precios.gs`](sheets-stock-precios.gs).
-4. Verificá en la línea 24 que `SECRET` coincida con tu clave (`'despensamym'`).
-5. Guardá con **Ctrl + S** (o el ícono de disquete).
+1. Abrí tu Google Sheets actual y entrá a **Extensiones → Apps Script**.
+2. Borrá todo lo que tenés en `Código.gs`, pegá el contenido completo de [`Codigo.gs`](Codigo.gs) y guardá (**Ctrl + S**).
+   - *Tu propiedad `GEMINI_KEY` queda guardada; no hace falta volver a cargarla.*
+3. Arriba a la derecha, tocá **Implementar → Administrar implementaciones → ✏️ (lápiz) → Versión: "Nueva versión" → Implementar**.
+   - *Usar "Nueva versión" mantiene exactamente el mismo link `/exec`, así que la app en tu compu y tu celular queda conectada sola.*
 
-## Paso 2: Publicar el script como Aplicación web
+### Primer llenado de las pestañas
 
-1. Arriba a la derecha, tocá **Implementar → Nueva implementación**.
-2. En el engranaje de **Seleccionar tipo**, elegí **Aplicación web**.
-3. Configurá:
-   - **Descripción:** `Stock y precios`
-   - **Ejecutar como:** `Yo`
-   - **Quién tiene acceso:** `Cualquier persona`
-4. Tocá **Implementar**. La primera vez Google te va a pedir autorizar permisos: tocá **Autorizar acceso → tu cuenta → Configuración avanzada → Ir a ... (no seguro) → Permitir**.
-5. Copiá la **URL de la aplicación web** (termina en `/exec`).
+Podés llenar `Productos` y `Lotes` de cualquiera de estas 2 formas:
+- **Desde Google Sheets:** recargá la planilla (`F5`) y entrá al menú superior **🏪 Despensa → Llenar Productos y Lotes desde la copia actual (data)**.
+- **Desde la app:** andá a **Productos → 📊 Planilla de Stock y Precios (Sheets)** y tocá **⬆️ Subir todo mi inventario a Sheets**.
 
-## Paso 3: Conectar en la app
-
-1. Abrí la app de Caja Despensa y andá a **Productos → 📊 Planilla de Stock y Precios (Sheets)** (o desde **Más → Planilla de Stock y Precios (Sheets)**).
-2. Pegá la URL que copiaste y tocá **Guardar y probar conexión**.
-3. Tocá **⬆️ Subir todo mi inventario a Sheets** para llenar la planilla con tus productos y lotes actuales.
-
-> **Tip para varios dispositivos:** Si querés que el enlace quede guardado automáticamente tanto en la compu como en el celular sin pegarlo en cada dispositivo, pegá esa misma URL en la constante `SHEET_STOCK_URL` dentro de `index.html`.
+> *(Opcional)* Si en algún momento preferís usar una segunda planilla de Google Sheets aparte para stock y precios, creá una planilla nueva, pegá el mismo `Codigo.gs`, implementalo como Aplicación web y pegá esa URL en **Productos → 📊 Planilla de Stock y Precios (Sheets) → Conexión**.
 
 ---
 
-## Cómo usar las pestañas de la planilla
-
-El script crea 3 pestañas automáticamente:
+## Pestañas que agrega junto a `data`
 
 ### 1. Pestaña `Productos`
-Columnas principales que podés editar libremente:
+Columnas que podés editar libremente:
 - **Código**, **Producto**, **Categoría**
 - **Costo** y **Precio** (podés usar fórmulas de Sheets, por ejemplo `=D2*1.35`, y después traer los precios calculados a la app)
 - **Stock** y **Stock mínimo**
@@ -59,7 +46,7 @@ Columnas principales que podés editar libremente:
 
 ## Cómo funciona en el día a día
 
-1. **Cuando vendés en la caja:** la app descuenta automáticamente el stock en la hoja de Sheets (si el producto usa lotes, descuenta primero del lote que vence antes — FEFO — y elimina lotes agotados). **Nunca pisa los precios ni costos** que puedas estar editando en ese momento en Sheets.
-2. **Cuando editás precios, costos, stock o vencimientos en Sheets:** abrí la app, tocá **⬇️ Traer cambios desde Sheets**, revisá el resumen de cambios y tocá **Aplicar cambios**.
+1. **Cuando vendés en la caja:** la app descuenta automáticamente el stock en `Productos` / `Lotes` (si el producto usa lotes, descuenta primero del lote que vence antes — FEFO — y elimina lotes agotados). **Nunca pisa los precios ni costos** que puedas estar editando en ese momento en Sheets.
+2. **Cuando editás precios, costos, stock o vencimientos en Sheets:** abrí la app, entrá a **Productos → 📊 Planilla de Stock y Precios (Sheets)**, tocá **⬇️ Traer cambios desde Sheets**, revisá el resumen de cambios y tocá **Aplicar cambios**.
    - Los precios modificados se marcan automáticamente para reimprimir etiquetas de góndola.
-   - Los cambios se sincronizan al instante con la nube principal para que aparezcan también en el celular y la compu.
+   - Los cambios se sincronizan al instante en `data` para que aparezcan también en el celular y la compu.
