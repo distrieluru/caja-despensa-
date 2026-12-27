@@ -1469,6 +1469,14 @@
         <button type="button" class="btn btn-good" id="btnShPull" style="margin-bottom:10px;">⬇️ Traer cambios desde Sheets</button>
         <button type="button" class="btn btn-outline" id="btnShPush" style="margin-bottom:12px;">⬆️ Subir todo mi inventario a Sheets</button>
 
+        <div class="toggle-row" style="padding:10px 0 8px; border-top:1px solid var(--line);">
+          <div>
+            <div class="lbl" style="font-size:13.5px;">Actualizar la caja automáticamente desde Sheets</div>
+            <div class="sub">Al volver a esta pestaña, cada 20s o al tocar 🔄, trae solos los cambios de precio, costo, stock, vencimiento y lotes que hagas en Sheets.</div>
+          </div>
+          <label class="switch"><input type="checkbox" id="fShAutoPull" checked><span class="track"></span></label>
+        </div>
+
         <div class="toggle-row" style="padding:10px 0 2px; border-top:1px solid var(--line);">
           <div>
             <div class="lbl" style="font-size:13.5px;">Descontar stock en Sheets al vender</div>
@@ -2143,7 +2151,7 @@
 <script src="https://cdnjs.cloudflare.com/ajax/libs/JsBarcode/3.11.6/JsBarcode.all.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
 <script>
-const APP_VERSION = '2026-12-26 · planilla Sheets integrada';
+const APP_VERSION = '2026-12-26 · Sheets sync automática';
 /* ================= ESTADO / PERSISTENCIA ================= */
 /* ================= SINCRONIZACIÓN CON GOOGLE SHEETS ================= */
 /* Pegá acá la URL que te da Google Apps Script al hacer "Implementar > Nueva implementación".
@@ -7769,13 +7777,17 @@ const LS_SHEET_KEYS = {
   sheetName: 'caja_sheetStockSheetName',
   readyUrl: 'caja_sheetStockReadyUrl',
   autoDeduct: 'caja_sheetAutoDeduct',
+  autoPull: 'caja_sheetAutoPull',
   queue: 'caja_sheetStockQueue',
-  lastSync: 'caja_sheetStockLastSync'
+  lastSync: 'caja_sheetStockLastSync',
+  lastCounts: 'caja_sheetLastCounts'
 };
 
 let _sheetFlushTimer = null;
 let _sheetFlushing = false;
 let _sheetPinging = false;
+let _sheetAutoPulling = false;
+let _sheetLastAutoCheckAt = 0;
 let _sheetPendingDiff = null; // { items, warnings, nuevosIdsLotes, rawData }
 
 function getSheetStockUrl(){
@@ -7790,6 +7802,20 @@ function isSheetStockReady(){
 }
 function isSheetAutoDeductEnabled(){
   return localStorage.getItem(LS_SHEET_KEYS.autoDeduct) !== '0';
+}
+function isSheetAutoPullEnabled(){
+  return localStorage.getItem(LS_SHEET_KEYS.autoPull) !== '0';
+}
+function isAnyEditingModalOpen(){
+  const ids = ['modalProducto','modalScanner','modalCheckout','modalStockAdd','modalCompra','modalCargaRapida','modalMerma','modalManualPrice','modalCamFactura'];
+  return ids.some(id => document.getElementById(id)?.classList.contains('active'));
+}
+function loadSheetLastCounts(){
+  try{ return JSON.parse(localStorage.getItem(LS_SHEET_KEYS.lastCounts) || 'null'); }
+  catch(e){ return null; }
+}
+function saveSheetLastCounts(p, l){
+  try{ localStorage.setItem(LS_SHEET_KEYS.lastCounts, JSON.stringify({ p: Number(p)||0, l: Number(l)||0 })); }catch(e){}
 }
 function loadSheetStockQueue(){
   try{ return JSON.parse(localStorage.getItem(LS_SHEET_KEYS.queue) || '[]') || []; }
@@ -7972,6 +7998,7 @@ function renderSheetsStockScreen(){
   const fUrl = document.getElementById('fShUrl');
   const fSec = document.getElementById('fShSecret');
   const fAuto = document.getElementById('fShAutoDeduct');
+  const fAutoPull = document.getElementById('fShAutoPull');
   const pill = document.getElementById('shStatusPill');
   const detail = document.getElementById('shStatusDetail');
   const openBtn = document.getElementById('btnShOpenSheet');
@@ -7979,6 +8006,7 @@ function renderSheetsStockScreen(){
   if(fUrl && document.activeElement !== fUrl) fUrl.value = url;
   if(fSec && document.activeElement !== fSec) fSec.value = secret;
   if(fAuto) fAuto.checked = isSheetAutoDeductEnabled();
+  if(fAutoPull) fAutoPull.checked = isSheetAutoPullEnabled();
 
   if(url && ready){
     const qLen = loadSheetStockQueue().length;
@@ -8099,6 +8127,7 @@ async function uploadAllToSheets(){
     if(out.sheetUrl) localStorage.setItem(LS_SHEET_KEYS.sheetUrl, out.sheetUrl);
     if(out.sheetName) localStorage.setItem(LS_SHEET_KEYS.sheetName, out.sheetName);
     localStorage.setItem(LS_SHEET_KEYS.lastSync, new Date().toISOString());
+    saveSheetLastCounts(out.productosEscritos, out.lotesEscritos);
     // Como acabamos de subir la foto completa, limpiamos la cola pendiente
     saveSheetStockQueue([]);
     _sheetPendingDiff = null;
@@ -8113,7 +8142,9 @@ async function uploadAllToSheets(){
   }
 }
 
-function computeSheetsDiff(raw){
+function computeSheetsDiff(raw, opts){
+  opts = opts || {};
+  const lastSyncIso = opts.protectRecentLocalEdits ? (localStorage.getItem(LS_SHEET_KEYS.lastSync) || '') : '';
   const sheetProds = Array.isArray(raw.productos) ? raw.productos : [];
   const sheetLotes = Array.isArray(raw.lotes) ? raw.lotes : [];
   const warnings = [];
@@ -8267,6 +8298,14 @@ function computeSheetsDiff(raw){
       return;
     }
 
+    // En sincronización automática: si el producto se editó en la app más recientemente que
+    // la última sync con Sheets y esta fila NO fue marcada como editada en Sheets, no la pisamos.
+    const rawLotRows = rawLotsByTargetId.get(targetId) || [];
+    const touchedInSheets = Boolean(row.editedAt) || rawLotRows.some(l => Boolean(l.editedAt) || !l.lotId || !l.productId);
+    if(lastSyncIso && !touchedInSheets && local.updatedAt && local.updatedAt > lastSyncIso){
+      return;
+    }
+
     // Producto existente: detectar diferencias reales
     const chips = [];
     if(name !== (local.name || '')) chips.push({ cls: '', text: 'Nombre: ' + (local.name||'') + ' → ' + name });
@@ -8403,9 +8442,9 @@ function renderSheetsDiffPreview(diff){
   card.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
 }
 
-async function applySheetsChanges(){
-  if(!_sheetPendingDiff || !_sheetPendingDiff.items.length) return;
-  const diff = _sheetPendingDiff;
+async function applySheetsDiffItems(diff, opts){
+  opts = opts || {};
+  if(!diff || !diff.items || !diff.items.length) return { modCount: 0, newCount: 0 };
   const ahora = new Date().toISOString();
   const nuevosIdsProductos = [];
   let modCount = 0;
@@ -8468,30 +8507,123 @@ async function applySheetsChanges(){
   refreshAlertBadge();
 
   localStorage.setItem(LS_SHEET_KEYS.lastSync, ahora);
-  document.getElementById('shDiffCard').style.display = 'none';
+  if(diff.rawData && Array.isArray(diff.rawData.productos)){
+    saveSheetLastCounts(diff.rawData.productos.length, (diff.rawData.lotes || []).length);
+  }
+  const diffCard = document.getElementById('shDiffCard');
+  if(diffCard) diffCard.style.display = 'none';
   _sheetPendingDiff = null;
   renderSheetsStockScreen();
 
   // Confirmar en Google Sheets (escribe IDs nuevos, restaura fórmulas SUMIF y limpia marca "Editado en Sheets")
   const url = getSheetStockUrl();
   if(url && isSheetStockReady()){
-    fetch(url, {
-      method: 'POST',
-      headers: {'Content-Type': 'text/plain;charset=utf-8'},
-      body: JSON.stringify({
-        key: getSheetStockSecret(),
-        action: 'confirmarImportacion',
-        nuevosIdsProductos,
-        nuevosIdsLotes: diff.nuevosIdsLotes || [],
-        limpiarEditados: true
-      })
-    }).catch(()=>{});
+    try{
+      await fetch(url, {
+        method: 'POST',
+        headers: {'Content-Type': 'text/plain;charset=utf-8'},
+        body: JSON.stringify({
+          key: getSheetStockSecret(),
+          action: 'confirmarImportacion',
+          nuevosIdsProductos,
+          nuevosIdsLotes: diff.nuevosIdsLotes || [],
+          limpiarEditados: true
+        })
+      });
+    }catch(e){}
   }
 
   const msg = [];
   if(modCount) msg.push(modCount + ' actualizado' + (modCount===1?'':'s'));
   if(newCount) msg.push(newCount + ' agregado' + (newCount===1?'':'s'));
-  toast('✓ Cambios aplicados: ' + msg.join(' y '));
+  if(msg.length){
+    toast((opts.isAuto ? '📊 Actualizado desde Sheets: ' : '✓ Cambios aplicados: ') + msg.join(' y '));
+  }
+  return { modCount, newCount };
+}
+
+async function applySheetsChanges(){
+  if(!_sheetPendingDiff || !_sheetPendingDiff.items.length) return;
+  await applySheetsDiffItems(_sheetPendingDiff, { isAuto: false });
+}
+
+/* ---- sincronización automática Sheets -> Caja (precios, costos, stock, vencimientos y lotes) ---- */
+async function autoSyncFromSheetsIfNeeded(forceCheck){
+  const url = getSheetStockUrl();
+  if(!url || !isSheetStockReady() || !isSheetAutoPullEnabled()) return false;
+  if(_sheetAutoPulling || _sheetFlushing || isAnyEditingModalOpen()) return false;
+  const diffCard = document.getElementById('shDiffCard');
+  if(diffCard && diffCard.style.display !== 'none') return false;
+
+  const now = Date.now();
+  if(!forceCheck && (now - _sheetLastAutoCheckAt) < 4000) return false;
+  _sheetLastAutoCheckAt = now;
+  _sheetAutoPulling = true;
+
+  try{
+    // 1) Empujar ventas pendientes antes de leer para nunca pisar un descuento reciente
+    if(loadSheetStockQueue().length > 0){
+      const flushed = await flushSheetStockMovements(false);
+      if(!flushed) return false;
+    }
+
+    // 2) Consulta liviana (ping) para ver si hubo ediciones o altas/bajas de filas en Sheets
+    const pingResp = await fetch(url + '?key=' + encodeURIComponent(getSheetStockSecret()) + '&action=ping');
+    const pingOut = await pingResp.json().catch(()=>null);
+    if(!pingOut || pingOut.ok !== true || typeof pingOut.productosCount !== 'number'){
+      return false;
+    }
+    if(pingOut.sheetUrl) localStorage.setItem(LS_SHEET_KEYS.sheetUrl, pingOut.sheetUrl);
+    if(pingOut.sheetName) localStorage.setItem(LS_SHEET_KEYS.sheetName, pingOut.sheetName);
+
+    const prevCounts = loadSheetLastCounts();
+    const countsChanged = !prevCounts
+      || prevCounts.p !== pingOut.productosCount
+      || prevCounts.l !== pingOut.lotesCount;
+    const hayEditados = (pingOut.editadosCount || 0) > 0;
+
+    if(!hayEditados && !countsChanged && !forceCheck){
+      if(!localStorage.getItem(LS_SHEET_KEYS.lastSync)){
+        localStorage.setItem(LS_SHEET_KEYS.lastSync, new Date().toISOString());
+      }
+      return false;
+    }
+
+    // 3) Traer Productos + Lotes y aplicar diferencias automáticamente
+    const resp = await fetch(url + '?key=' + encodeURIComponent(getSheetStockSecret()) + '&action=leerTodo');
+    const raw = await resp.json().catch(()=>null);
+    if(!raw || raw.ok !== true) return false;
+
+    const diff = computeSheetsDiff(raw, { protectRecentLocalEdits: true });
+    diff.rawData = raw;
+    saveSheetLastCounts((raw.productos || []).length, (raw.lotes || []).length);
+
+    if(diff.items.length > 0){
+      await applySheetsDiffItems(diff, { isAuto: true });
+      return true;
+    }
+
+    // Si había filas marcadas como editadas pero quedaron con los mismos valores, limpiar marcas
+    if(hayEditados){
+      fetch(url, {
+        method: 'POST',
+        headers: {'Content-Type': 'text/plain;charset=utf-8'},
+        body: JSON.stringify({
+          key: getSheetStockSecret(),
+          action: 'confirmarImportacion',
+          nuevosIdsProductos: [],
+          nuevosIdsLotes: diff.nuevosIdsLotes || [],
+          limpiarEditados: true
+        })
+      }).catch(()=>{});
+      localStorage.setItem(LS_SHEET_KEYS.lastSync, new Date().toISOString());
+    }
+    return false;
+  }catch(err){
+    return false;
+  } finally {
+    _sheetAutoPulling = false;
+  }
 }
 
 document.getElementById('btnShSaveTest').addEventListener('click', testSheetsStockConnection);
@@ -8503,11 +8635,18 @@ document.getElementById('btnShCancelDiff').addEventListener('click', ()=>{
   document.getElementById('shDiffCard').style.display = 'none';
 });
 document.getElementById('btnShFlushPending').addEventListener('click', ()=>flushSheetStockMovements(true));
+document.getElementById('fShAutoPull').addEventListener('change', (e)=>{
+  localStorage.setItem(LS_SHEET_KEYS.autoPull, e.target.checked ? '1' : '0');
+  toast(e.target.checked ? 'Actualización automática desde Sheets activada' : 'Actualización automática desde Sheets pausada');
+  if(e.target.checked) autoSyncFromSheetsIfNeeded(true);
+});
 document.getElementById('fShAutoDeduct').addEventListener('change', (e)=>{
   localStorage.setItem(LS_SHEET_KEYS.autoDeduct, e.target.checked ? '1' : '0');
   toast(e.target.checked ? 'Descuento automático en Sheets activado' : 'Descuento automático en Sheets pausado');
 });
-window.addEventListener('online', ()=>{ flushSheetStockMovements(false); });
+window.addEventListener('online', ()=>{
+  flushSheetStockMovements(false).then(()=>autoSyncFromSheetsIfNeeded(false));
+});
 updateSheetsShortcutBadge();
 
 /* ================= INIT ================= */
@@ -8538,14 +8677,20 @@ if('serviceWorker' in navigator){
   updateSessionPill();
   refreshAlertBadge();
   checkLoginGate();
-  verifySheetsStockReady(true).then(r=>{ if(r && r.ready) flushSheetStockMovements(false); });
+  verifySheetsStockReady(true).then(async r=>{
+    if(r && r.ready){
+      await flushSheetStockMovements(false);
+      await autoSyncFromSheetsIfNeeded(false);
+    }
+  });
   setTimeout(checkAutoBackup, 4000);
 })();
 
 /* ---- botón actualizar (primero trae de la nube si hay conexión, y re-dibuja) ---- */
 async function refreshAllData(silent){
   await syncFromCloud();
-  flushSheetStockMovements(false);
+  await flushSheetStockMovements(false);
+  const changedFromSheets = await autoSyncFromSheetsIfNeeded(!silent);
   products = JSON.parse(localStorage.getItem(LS_KEYS.products) || '[]');
   sales = JSON.parse(localStorage.getItem(LS_KEYS.sales) || '[]');
   sessions = JSON.parse(localStorage.getItem(LS_KEYS.sessions) || '[]');
@@ -8561,6 +8706,7 @@ async function refreshAllData(silent){
   renderProductList();
   renderCaja();
   renderAlerts();
+  refreshAlertBadge();
   const activeScreen = document.querySelector('.screen.active');
   if(activeScreen){
     const name = activeScreen.id.replace('screen-','');
@@ -8576,10 +8722,10 @@ async function refreshAllData(silent){
     if(name==='etiquetas') renderTagPickList();
     if(name==='sheetsStock') renderSheetsStockScreen();
   }
-  if(!silent) toast('Datos actualizados');
+  if(!silent && !changedFromSheets) toast('Datos actualizados');
 }
 
-/* ---- sincronización automática en segundo plano: cada 20s y al volver a la app ---- */
+/* ---- sincronización automática en segundo plano: cada 20s y al volver a la pestaña ---- */
 setInterval(()=>{
   const scannerOpen = document.getElementById('modalScanner')?.classList.contains('active');
   if(document.visibilityState==='visible' && !scannerOpen) refreshAllData(true);
@@ -8587,6 +8733,10 @@ setInterval(()=>{
 document.addEventListener('visibilitychange', ()=>{
   const scannerOpen = document.getElementById('modalScanner')?.classList.contains('active');
   if(document.visibilityState==='visible' && !scannerOpen) refreshAllData(true);
+});
+window.addEventListener('focus', ()=>{
+  const scannerOpen = document.getElementById('modalScanner')?.classList.contains('active');
+  if(document.visibilityState==='visible' && !scannerOpen) autoSyncFromSheetsIfNeeded(false);
 });
 document.getElementById('btnRefreshAll').addEventListener('click', ()=>refreshAllData(false));
 
