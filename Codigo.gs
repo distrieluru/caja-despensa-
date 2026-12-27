@@ -64,6 +64,20 @@ const HEADERS_MOVIMIENTOS = [
 ];
 
 
+const HOJA_INGRESOS_MP = 'IngresosMP';
+const MAX_INGRESOS_MP = 300;
+
+const HEADERS_INGRESOS_MP = [
+  'ID',                // A (1)
+  'Fecha',             // B (2) -> ISO 8601
+  'Monto',             // C (3) -> número
+  'Pagador',           // D (4)
+  'Medio',             // E (5) -> Transferencia / QR / Tarjeta
+  'Origen',            // F (6) -> API MP / Celular / Gmail
+  'Detalle'            // G (7)
+];
+
+
 /* ================= ENDPOINTS WEB APP (doGet / doPost) ================= */
 
 function doGet(e) {
@@ -74,6 +88,27 @@ function doGet(e) {
   }
 
   const action = String(params.action || '');
+
+  // Endpoints de avisos de ingresos de Mercado Pago (API + Celular MacroDroid + Gmail)
+  if (action === 'pagosMP') {
+    try {
+      return jsonOut(obtenerPagosMP_());
+    } catch (err) {
+      return jsonOut({ ok: false, error: String(err && err.message ? err.message : err) });
+    }
+  }
+
+  if (action === 'notificacionMP') {
+    const lock = LockService.getScriptLock();
+    try {
+      lock.waitLock(15000);
+      return jsonOut(registrarNotificacionMP_(params));
+    } catch (err) {
+      return jsonOut({ ok: false, error: String(err && err.message ? err.message : err) });
+    } finally {
+      try { lock.releaseLock(); } catch (e2) {}
+    }
+  }
 
   // Endpoints de la planilla editable (Productos / Lotes / Movimientos)
   if (action === 'ping') {
@@ -116,19 +151,31 @@ function doGet(e) {
 }
 
 function doPost(e) {
-  let body;
-  try {
-    body = JSON.parse(e.postData.contents);
-  } catch (err) {
-    return jsonOut({ ok: false, error: 'json inválido' });
+  const params = (e && e.parameter) ? e.parameter : {};
+  let body = {};
+  const rawContents = (e && e.postData && e.postData.contents) ? String(e.postData.contents) : '';
+  if (rawContents) {
+    try {
+      body = JSON.parse(rawContents);
+    } catch (err) {
+      // Si viene desde MacroDroid sin JSON válido (por ej. parámetros en URL), seguimos con params
+      if (String(params.action || '') === 'notificacionMP') {
+        body = params;
+      } else {
+        return jsonOut({ ok: false, error: 'json inválido' });
+      }
+    }
+  } else if (params && Object.keys(params).length) {
+    body = params;
   }
+
   // La clave puede venir en el cuerpo o en la dirección (?key=...)
-  const key = (body && body.key) || (e && e.parameter && e.parameter.key) || '';
+  const key = (body && body.key) || params.key || '';
   if (key !== SECRET) {
     return jsonOut({ ok: false, error: 'unauthorized', donde: 'doPost', claveRecibida: key ? 'otra' : 'vacia' });
   }
 
-  const action = (body && body.action) || (e && e.parameter && e.parameter.action) || '';
+  const action = (body && body.action) || params.action || '';
 
   // Lector de facturas con foto: va ANTES de pedir lock o tocar hojas
   if (action === 'leerFactura') {
@@ -143,6 +190,31 @@ function doPost(e) {
   }
 
   try {
+    // Avisos de ingresos de Mercado Pago (desde celular Android / MacroDroid o prueba)
+    if (action === 'notificacionMP') {
+      return jsonOut(registrarNotificacionMP_({
+        titulo: body.titulo || params.titulo || '',
+        texto: body.texto || params.texto || '',
+        app: body.app || params.app || 'Mercado Pago',
+        monto: body.monto || params.monto || '',
+        pagador: body.pagador || params.pagador || ''
+      }));
+    }
+    if (action === 'probarPagoMP') {
+      const montoPrueba = aNumero_(body.monto) || 1500;
+      const ingreso = {
+        id: 'test_' + new Date().getTime(),
+        fecha: new Date().toISOString(),
+        monto: redondear2_(montoPrueba),
+        pagador: 'Cliente de prueba',
+        medio: 'Transferencia (prueba)',
+        origen: 'Prueba',
+        detalle: 'Aviso de prueba enviado desde Caja Despensa'
+      };
+      guardarIngresoMPEnHoja_(ingreso);
+      return jsonOut({ ok: true, ingreso: ingreso });
+    }
+
     // Acciones de la planilla editable de Stock, Precios y Lotes
     if (action === 'exportarTodo') {
       const ss = asegurarHojas_();
@@ -1336,4 +1408,474 @@ function verOrdenModelos() {
   CacheService.getScriptCache().remove('modelos_gemini');
   Logger.log('Disponibles: ' + modelosDisponibles_(apiKey).join(', '));
   Logger.log('Orden que va a usar: ' + ordenarModelos_(modelosDisponibles_(apiKey)).join(', '));
+}
+
+
+/*************************************************************
+ *  AVISOS DE INGRESOS DE MERCADO PAGO (ANTI-ESTAFAS)
+ *
+ *  Combina hasta 3 fuentes verificadas en un solo feed:
+ *   1) API oficial de Mercado Pago (Propiedad: MP_ACCESS_TOKEN)
+ *      -> QR de MP, Point/tarjeta y pagos entre cuentas MP.
+ *   2) Notificación instantánea desde tu celular Android (MacroDroid)
+ *      -> Transferencias por Alias/CVU desde CUALQUIER banco o
+ *         billetera, QR y Point en 1–2 segundos.
+ *   3) Mails oficiales de Mercado Pago en Gmail (Propiedad: MP_LEER_GMAIL = 1)
+ *      -> Respaldo automático de transferencias recibidas sin celular.
+ *************************************************************/
+
+function obtenerPagosMP_() {
+  const props = PropertiesService.getScriptProperties();
+  const mpToken = String(props.getProperty('MP_ACCESS_TOKEN') || '').trim();
+  const leerGmail = String(props.getProperty('MP_LEER_GMAIL') || '').trim() === '1';
+
+  let lista = [];
+  let apiError = '';
+
+  // 1) API oficial de Mercado Pago (QR, Point/tarjeta y pagos MP)
+  if (mpToken) {
+    try {
+      const apiPagos = consultarApiMercadoPago_(mpToken);
+      lista = lista.concat(apiPagos);
+    } catch (err) {
+      apiError = String(err && err.message ? err.message : err);
+    }
+  }
+
+  // 2) Mails oficiales de Mercado Pago en Gmail (opcional, respaldo de transferencias CVU)
+  if (leerGmail) {
+    try {
+      escanearMailsMP_();
+    } catch (err) {
+      // Si falta autorizar Gmail, no frenamos el resto de las fuentes
+    }
+  }
+
+  // 3) Ingresos guardados desde celular (MacroDroid), Gmail o pruebas
+  const hojaPagos = leerIngresosMPDeHoja_(40);
+  lista = lista.concat(hojaPagos);
+
+  // Unificar y quitar duplicados (ej: mismo cobro visto por API y por celular)
+  const unificados = deduplicarPagosMP_(lista).slice(0, 35);
+
+  return {
+    ok: true,
+    config: {
+      apiActiva: Boolean(mpToken),
+      gmailActivo: leerGmail,
+      apiError: apiError
+    },
+    pagos: unificados,
+    ahora: new Date().toISOString()
+  };
+}
+
+function consultarApiMercadoPago_(token) {
+  const cache = CacheService.getScriptCache();
+  const cached = cache.get('mp_api_pagos_v1');
+  if (cached) {
+    try { return JSON.parse(cached); } catch (e) {}
+  }
+
+  const myUserId = obtenerUserIdMP_(token);
+  const url = 'https://api.mercadopago.com/v1/payments/search?sort=date_created&criteria=desc&limit=25&status=approved';
+  const resp = UrlFetchApp.fetch(url, {
+    method: 'get',
+    headers: { 'Authorization': 'Bearer ' + token },
+    muteHttpExceptions: true
+  });
+  const code = resp.getResponseCode();
+  if (code !== 200) {
+    throw new Error('Mercado Pago API HTTP ' + code);
+  }
+
+  const data = JSON.parse(resp.getContentText() || '{}');
+  const results = Array.isArray(data.results) ? data.results : [];
+  const pagos = [];
+
+  for (let i = 0; i < results.length; i++) {
+    const p = results[i];
+    if (!p || p.status !== 'approved') continue;
+    const monto = Number(p.transaction_amount) || 0;
+    if (monto <= 0) continue;
+
+    // Filtrar SOLO cobros recibidos (donde mi cuenta es collector_id), nunca compras mías
+    if (myUserId && p.collector_id && String(p.collector_id) !== String(myUserId)) continue;
+    if (p.operation_type === 'money_exchange' || p.operation_type === 'investment') continue;
+
+    const pagador = extraerPagadorDesdeApiMP_(p);
+    const medio = mapearMedioMP_(p);
+    const fecha = p.date_approved || p.date_created || new Date().toISOString();
+
+    pagos.push({
+      id: 'mp_' + String(p.id),
+      fecha: fecha,
+      monto: redondear2_(monto),
+      pagador: pagador,
+      medio: medio,
+      origen: 'API Mercado Pago',
+      detalle: String(p.description || p.payment_method_id || '').trim()
+    });
+  }
+
+  cache.put('mp_api_pagos_v1', JSON.stringify(pagos), 4);
+  return pagos;
+}
+
+function obtenerUserIdMP_(token) {
+  const cache = CacheService.getScriptCache();
+  const cached = cache.get('mp_user_id_v1');
+  if (cached) return cached;
+  try {
+    const resp = UrlFetchApp.fetch('https://api.mercadopago.com/users/me', {
+      method: 'get',
+      headers: { 'Authorization': 'Bearer ' + token },
+      muteHttpExceptions: true
+    });
+    if (resp.getResponseCode() === 200) {
+      const me = JSON.parse(resp.getContentText() || '{}');
+      if (me && me.id) {
+        const idStr = String(me.id);
+        cache.put('mp_user_id_v1', idStr, 21600);
+        return idStr;
+      }
+    }
+  } catch (e) {}
+  return '';
+}
+
+function extraerPagadorDesdeApiMP_(p) {
+  const payer = p.payer || {};
+  const full = [payer.first_name, payer.last_name].filter(Boolean).join(' ').trim();
+  if (full) return full;
+  if (p.card && p.card.cardholder && p.card.cardholder.name) {
+    return String(p.card.cardholder.name).trim();
+  }
+  if (payer.email && payer.email.indexOf('@') !== -1) {
+    return String(payer.email).split('@')[0];
+  }
+  if (p.description) return String(p.description).trim();
+  return 'Cliente Mercado Pago';
+}
+
+function mapearMedioMP_(p) {
+  const op = String(p.operation_type || '').toLowerCase();
+  const pt = String(p.payment_type_id || '').toLowerCase();
+  const pm = String(p.payment_method_id || '').toLowerCase();
+
+  if (op === 'money_transfer' || pt === 'bank_transfer' || pm === 'cvu' || pm === 'debin_transfer') {
+    return 'Transferencia';
+  }
+  if (pt === 'debit_card') return op === 'pos_payment' ? 'Débito (Point)' : 'Tarjeta débito';
+  if (pt === 'credit_card') return op === 'pos_payment' ? 'Crédito (Point)' : 'Tarjeta crédito';
+  if (pt === 'prepaid_card') return 'Tarjeta prepaga';
+  if (op === 'pos_payment') return 'QR / Point MP';
+  if (pt === 'account_money') return 'QR / Dinero en cuenta';
+  return 'Mercado Pago';
+}
+
+function registrarNotificacionMP_(data) {
+  const titulo = String(data.titulo || '').trim();
+  const texto = String(data.texto || '').trim();
+  const app = String(data.app || 'Mercado Pago').trim();
+  const montoManual = aNumero_(data.monto);
+  const pagadorManual = String(data.pagador || '').trim();
+
+  let parsed = null;
+  if (montoManual > 0) {
+    parsed = {
+      esIngreso: true,
+      monto: redondear2_(montoManual),
+      pagador: pagadorManual || extraerPagadorMP_(titulo + ' ' + texto) || 'Transferencia recibida',
+      medio: detectarMedioTextoMP_(titulo + ' ' + texto),
+      detalle: (titulo + (texto ? ' · ' + texto : '')).slice(0, 180)
+    };
+  } else {
+    parsed = parsearNotificacionMP_(titulo, texto, app);
+  }
+
+  if (!parsed || !parsed.esIngreso || !(parsed.monto > 0)) {
+    return {
+      ok: true,
+      ignorado: true,
+      motivo: 'La notificación no corresponde a un ingreso de dinero'
+    };
+  }
+
+  // Evitar duplicados si MacroDroid dispara 2 veces la misma notificación en pocos segundos
+  const recientes = leerIngresosMPDeHoja_(10);
+  const ahoraMs = new Date().getTime();
+  for (let i = 0; i < recientes.length; i++) {
+    const r = recientes[i];
+    const diffMs = Math.abs(ahoraMs - new Date(r.fecha).getTime());
+    if (diffMs < 45000 && Math.abs(r.monto - parsed.monto) < 0.01 && r.detalle === parsed.detalle) {
+      return { ok: true, duplicado: true, ingreso: r };
+    }
+  }
+
+  const ingreso = {
+    id: 'cel_' + ahoraMs + '_' + Math.floor(Math.random() * 1000),
+    fecha: new Date().toISOString(),
+    monto: parsed.monto,
+    pagador: parsed.pagador,
+    medio: parsed.medio,
+    origen: 'Celular (' + app + ')',
+    detalle: parsed.detalle
+  };
+
+  guardarIngresoMPEnHoja_(ingreso);
+  return { ok: true, ingreso: ingreso };
+}
+
+function escanearMailsMP_() {
+  const cache = CacheService.getScriptCache();
+  if (cache.get('mp_gmail_throttle_v1')) return;
+  cache.put('mp_gmail_throttle_v1', '1', 15);
+
+  const threads = GmailApp.search('from:mercadopago.com newer_than:1d', 0, 12);
+  if (!threads || !threads.length) return;
+
+  const existentes = leerIngresosMPDeHoja_(60);
+  const idsExistentes = {};
+  for (let i = 0; i < existentes.length; i++) {
+    idsExistentes[existentes[i].id] = true;
+  }
+
+  for (let t = 0; t < threads.length; t++) {
+    const msgs = threads[t].getMessages();
+    for (let m = 0; m < msgs.length; m++) {
+      const msg = msgs[m];
+      const mailId = 'mail_' + msg.getId();
+      if (idsExistentes[mailId]) continue;
+
+      const asunto = String(msg.getSubject() || '');
+      const cuerpo = String(msg.getPlainBody() || '').slice(0, 1500);
+      const parsed = parsearNotificacionMP_(asunto, cuerpo, 'Gmail MP');
+      if (!parsed || !parsed.esIngreso || !(parsed.monto > 0)) continue;
+
+      const ingreso = {
+        id: mailId,
+        fecha: msg.getDate().toISOString(),
+        monto: parsed.monto,
+        pagador: parsed.pagador,
+        medio: parsed.medio,
+        origen: 'Mail Mercado Pago',
+        detalle: asunto.slice(0, 180)
+      };
+      guardarIngresoMPEnHoja_(ingreso);
+      idsExistentes[mailId] = true;
+    }
+  }
+}
+
+function parsearNotificacionMP_(titulo, texto, app) {
+  const combinado = (String(titulo || '') + ' ' + String(texto || '')).replace(/\s+/g, ' ').trim();
+  if (!combinado) return { esIngreso: false };
+
+  const low = combinado.toLowerCase();
+
+  // Rechazar explícitamente egresos, rechazos, seguridad o promociones
+  const bloqueados = [
+    'transferiste', 'pagaste', 'enviaste', 'compraste', 'retiraste',
+    'rechazad', 'cancelad', 'devolvi', 'reembols', 'código de seguridad',
+    'codigo de seguridad', 'iniciaste sesión', 'iniciaste sesion',
+    'vencimiento de', 'cuota', 'promoción', 'promocion', 'cashback',
+    'rendimientos', 'generaste', 'te prestamos'
+  ];
+  for (let i = 0; i < bloqueados.length; i++) {
+    if (low.indexOf(bloqueados[i]) !== -1) {
+      return { esIngreso: false };
+    }
+  }
+
+  // Aceptar frases reales de ingreso de dinero (Mercado Pago, bancos y billeteras AR)
+  const positivos = [
+    'recibiste', 'te transfirieron', 'te pagaron', 'te enviaron',
+    'ingresó dinero', 'ingreso dinero', 'acreditó', 'acredito',
+    'cobro aprobado', 'pago recibido', 'transferencia recibida',
+    'nuevo pago', 'cobraste', 'ingreso de dinero'
+  ];
+  let coincideIngreso = false;
+  for (let j = 0; j < positivos.length; j++) {
+    if (low.indexOf(positivos[j]) !== -1) {
+      coincideIngreso = true;
+      break;
+    }
+  }
+  if (!coincideIngreso) return { esIngreso: false };
+
+  const monto = extraerMontoARS_(combinado);
+  if (!(monto > 0)) return { esIngreso: false };
+
+  return {
+    esIngreso: true,
+    monto: redondear2_(monto),
+    pagador: extraerPagadorMP_(combinado) || 'Transferencia recibida',
+    medio: detectarMedioTextoMP_(combinado),
+    detalle: combinado.slice(0, 180)
+  };
+}
+
+function extraerMontoARS_(texto) {
+  const s = String(texto || '');
+  // Busca formatos argentinos: "$ 5.450,50", "$5450", "ARS 12.000,00", "$ 1.250"
+  const m = s.match(/(?:\$|ARS)\s*([0-9]{1,3}(?:\.[0-9]{3})+(?:,[0-9]{1,2})?|[0-9]+(?:,[0-9]{1,2})?|[0-9]+(?:\.[0-9]{1,2})?)/i);
+  if (!m) return 0;
+  let numStr = m[1];
+  if (numStr.indexOf('.') >= 0 && numStr.indexOf(',') >= 0) {
+    numStr = numStr.replace(/\./g, '').replace(',', '.');
+  } else if (numStr.indexOf(',') >= 0) {
+    numStr = numStr.replace(',', '.');
+  } else if (/^\d{1,3}(\.\d{3})+$/.test(numStr)) {
+    // Ej: 5.450 o 12.000 (punto como separador de miles argentino)
+    numStr = numStr.replace(/\./g, '');
+  }
+  const n = parseFloat(numStr);
+  return isNaN(n) ? 0 : n;
+}
+
+function extraerPagadorMP_(texto) {
+  const s = String(texto || '').replace(/\s+/g, ' ').trim();
+  // Ej: "Recibiste $5.450 de Juan Carlos López", "Te transfirió María Gómez $3.000"
+  let m = s.match(/\bde\s+([A-ZÁÉÍÓÚÑa-záéíóúñ][A-ZÁÉÍÓÚÑa-záéíóúñ\s\.]{1,42}?)(?:\s+(?:con|por|en|el|a\s+tu|vía|via|\$|ARS)\b|[\.,!¡]|$)/);
+  if (m && m[1]) {
+    const cand = m[1].trim();
+    if (!/^(dinero|pago|transferencia|mercado\s+pago|tu\s+cuenta)$/i.test(cand)) {
+      return cand;
+    }
+  }
+  m = s.match(/([A-ZÁÉÍÓÚÑa-záéíóúñ][A-ZÁÉÍÓÚÑa-záéíóúñ\s]{1,38}?)\s+te\s+(?:transfirió|transfirio|pagó|pago|envió|envio)/i);
+  if (m && m[1]) return m[1].trim();
+  return '';
+}
+
+function detectarMedioTextoMP_(texto) {
+  const low = String(texto || '').toLowerCase();
+  if (low.indexOf('qr') !== -1) return 'QR';
+  if (low.indexOf('point') !== -1) return 'Point / Tarjeta';
+  if (low.indexOf('débito') !== -1 || low.indexOf('debito') !== -1) return 'Tarjeta débito';
+  if (low.indexOf('crédito') !== -1 || low.indexOf('credito') !== -1) return 'Tarjeta crédito';
+  if (low.indexOf('tarjeta') !== -1) return 'Tarjeta';
+  if (low.indexOf('transfer') !== -1 || low.indexOf('cvu') !== -1 || low.indexOf('alias') !== -1) return 'Transferencia';
+  return 'Mercado Pago';
+}
+
+function asegurarHojaIngresosMP_() {
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  let sh = ss.getSheetByName(HOJA_INGRESOS_MP);
+  if (!sh) sh = ss.insertSheet(HOJA_INGRESOS_MP);
+  asegurarEncabezado_(sh, HEADERS_INGRESOS_MP, '#065F46');
+  return sh;
+}
+
+function guardarIngresoMPEnHoja_(ingreso) {
+  const sh = asegurarHojaIngresosMP_();
+  if (sh.getMaxRows() < 2) sh.insertRowAfter(1);
+  sh.insertRowBefore(2);
+  sh.getRange(2, 1, 1, 2).setNumberFormat('@');
+  sh.getRange(2, 3).setNumberFormat('#,##0.00');
+  sh.getRange(2, 1, 1, HEADERS_INGRESOS_MP.length).setValues([[
+    String(ingreso.id || ''),
+    String(ingreso.fecha || new Date().toISOString()),
+    redondear2_(ingreso.monto || 0),
+    String(ingreso.pagador || ''),
+    String(ingreso.medio || ''),
+    String(ingreso.origen || ''),
+    String(ingreso.detalle || '')
+  ]]);
+
+  const last = sh.getLastRow();
+  if (last > MAX_INGRESOS_MP + 1) {
+    sh.deleteRows(MAX_INGRESOS_MP + 2, last - (MAX_INGRESOS_MP + 1));
+  }
+}
+
+function leerIngresosMPDeHoja_(limit) {
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  const sh = ss.getSheetByName(HOJA_INGRESOS_MP);
+  if (!sh) return [];
+  const last = sh.getLastRow();
+  if (last < 2) return [];
+  const cant = Math.min(limit || 40, last - 1);
+  const vals = sh.getRange(2, 1, cant, HEADERS_INGRESOS_MP.length).getValues();
+  const out = [];
+  for (let i = 0; i < vals.length; i++) {
+    const r = vals[i];
+    const monto = aNumero_(r[2]);
+    if (!(monto > 0)) continue;
+    const fechaVal = (Object.prototype.toString.call(r[1]) === '[object Date]')
+      ? r[1].toISOString()
+      : String(r[1] || '');
+    out.push({
+      id: String(r[0] || ('hoja_' + i)),
+      fecha: fechaVal,
+      monto: redondear2_(monto),
+      pagador: String(r[3] || ''),
+      medio: String(r[4] || ''),
+      origen: String(r[5] || ''),
+      detalle: String(r[6] || '')
+    });
+  }
+  return out;
+}
+
+function deduplicarPagosMP_(lista) {
+  const ordenados = (lista || []).slice().sort(function (a, b) {
+    return new Date(b.fecha).getTime() - new Date(a.fecha).getTime();
+  });
+  const unicos = [];
+  const idsVistos = {};
+
+  for (let i = 0; i < ordenados.length; i++) {
+    const item = ordenados[i];
+    if (!item || !(item.monto > 0)) continue;
+    if (idsVistos[item.id]) continue;
+
+    // Si otra fuente (ej: API + Celular) registró exactamente el mismo monto en un rango de 2 minutos
+    const tItem = new Date(item.fecha).getTime();
+    let dup = null;
+    for (let j = 0; j < unicos.length; j++) {
+      const u = unicos[j];
+      const dt = Math.abs(tItem - new Date(u.fecha).getTime());
+      if (dt < 120000 && Math.abs(u.monto - item.monto) < 0.01 && u.origen !== item.origen) {
+        dup = u;
+        break;
+      }
+    }
+    if (dup) {
+      if (dup.origen.indexOf(item.origen) === -1) {
+        dup.origen = dup.origen + ' + ' + item.origen;
+      }
+      if ((!dup.pagador || dup.pagador === 'Cliente Mercado Pago' || dup.pagador === 'Transferencia recibida') && item.pagador) {
+        dup.pagador = item.pagador;
+      }
+      idsVistos[item.id] = true;
+      continue;
+    }
+
+    idsVistos[item.id] = true;
+    unicos.push(item);
+  }
+  return unicos;
+}
+
+/**
+ * Ejecutá esta función UNA SOLA VEZ desde el editor de Apps Script
+ * solo si activaste MP_LEER_GMAIL = 1, para autorizar el permiso de lectura de Gmail.
+ */
+function autorizarGmailMP() {
+  const threads = GmailApp.search('from:mercadopago.com newer_than:7d', 0, 5);
+  Logger.log('Gmail autorizado correctamente. Mails de Mercado Pago encontrados (últimos 7 días): ' + threads.length);
+}
+
+/**
+ * Ejecutá esta función desde el editor para probar tu MP_ACCESS_TOKEN.
+ */
+function probarApiMP() {
+  const token = PropertiesService.getScriptProperties().getProperty('MP_ACCESS_TOKEN');
+  if (!token) { Logger.log('Falta cargar MP_ACCESS_TOKEN en Propiedades del script'); return; }
+  CacheService.getScriptCache().remove('mp_api_pagos_v1');
+  const pagos = consultarApiMercadoPago_(token);
+  Logger.log('Conexión OK. Últimos pagos aprobados encontrados: ' + pagos.length);
+  if (pagos.length) Logger.log(JSON.stringify(pagos[0]));
 }

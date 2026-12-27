@@ -677,9 +677,47 @@
   .sh-chip.warn{background:var(--warn-bg); color:var(--warn); border-color:transparent;}
   .sh-steps{font-size:12.5px; color:var(--ink-soft); line-height:1.5; margin:8px 0 0; padding-left:18px;}
   .sh-steps li{margin-bottom:5px;}
+
+  /* ---- avisos en vivo de Mercado Pago ---- */
+  #mpLiveBanner{
+    position:fixed; top:14px; left:50%; transform:translateX(-50%) translateY(-140%);
+    z-index:9999; width:min(94vw, 460px);
+    background:#0F5132; color:#FFFFFF; border:2px solid #4ADE80;
+    border-radius:16px; padding:14px 16px; box-shadow:0 14px 36px rgba(0,0,0,0.35);
+    transition:transform .28s cubic-bezier(.2,.8,.2,1), opacity .25s; opacity:0; pointer-events:none;
+  }
+  #mpLiveBanner.show{transform:translateX(-50%) translateY(0); opacity:1; pointer-events:auto;}
+  .mp-banner-top{display:flex; align-items:center; justify-content:space-between; gap:8px; font-size:11.5px; font-weight:700; letter-spacing:.5px; text-transform:uppercase; color:#BBF7D0;}
+  .mp-banner-amount{font-family:'IBM Plex Mono',monospace; font-size:28px; font-weight:700; margin:4px 0 2px; color:#FFFFFF;}
+  .mp-banner-meta{font-size:13px; color:#DCFCE7; line-height:1.35;}
+  .mp-banner-actions{display:flex; gap:8px; margin-top:10px;}
+  .mp-banner-actions button{flex:1; padding:7px 10px; border-radius:8px; border:1px solid rgba(255,255,255,0.35); background:rgba(255,255,255,0.14); color:#fff; font-weight:700; font-size:12px;}
+  .mp-verifier{border-radius:12px; padding:11px 12px; margin-bottom:14px; font-size:12.5px; border:1.5px solid var(--line); background:var(--paper);}
+  .mp-verifier.ok{background:var(--good-bg); border-color:var(--good); color:#14532D;}
+  .mp-verifier.wait{background:#FEF3C7; border-color:#D97706; color:#78350F;}
+  .mp-verifier-head{display:flex; align-items:center; justify-content:space-between; gap:8px; font-weight:700; margin-bottom:4px;}
+  .mp-mini-list{margin-top:8px; border-top:1px dashed rgba(0,0,0,0.15); padding-top:6px; display:flex; flex-direction:column; gap:5px;}
+  .mp-mini-item{display:flex; justify-content:space-between; align-items:center; gap:8px; font-size:12px;}
+  .mp-pay-row{display:flex; align-items:center; justify-content:space-between; gap:10px; padding:10px 0; border-bottom:1px solid var(--line);}
+  .mp-pay-row:last-child{border-bottom:none;}
+  .mp-pay-amt{font-family:'IBM Plex Mono',monospace; font-weight:700; font-size:16px; color:var(--good);}
+  .mp-tag{display:inline-block; font-size:10.5px; padding:2px 6px; border-radius:5px; background:var(--paper-dim); color:var(--ink-soft); font-weight:600; margin-right:4px;}
+  .mp-tag.used{background:var(--good-bg); color:var(--good);}
 </style>
 </head>
 <body>
+<div id="mpLiveBanner" role="status" aria-live="assertive">
+  <div class="mp-banner-top">
+    <span>✅ Ingresó dinero real</span>
+    <span id="mpBannerTime"></span>
+  </div>
+  <div class="mp-banner-amount" id="mpBannerAmount">$0</div>
+  <div class="mp-banner-meta" id="mpBannerMeta"></div>
+  <div class="mp-banner-actions">
+    <button type="button" id="btnMpBannerVer">Ver ingresos MP</button>
+    <button type="button" id="btnMpBannerClose">Cerrar ✕</button>
+  </div>
+</div>
 <div id="loginGate">
   <h2>🏪 Caja despensa</h2>
   <div class="user-pick-list" id="userPickList"></div>
@@ -697,6 +735,7 @@
     </div>
     <div class="topbar-actions">
       <span id="liveClock" class="live-clock"></span>
+      <button class="fullscreen-btn" id="btnTopMpAvisos" title="Avisos de ingresos de Mercado Pago">📲</button>
       <button class="fullscreen-btn" id="btnRefreshAll" title="Actualizar datos">🔄</button>
       <button class="fullscreen-btn" id="btnToggleNav" title="Mostrar/ocultar menú lateral">☰</button>
       <button class="fullscreen-btn" id="btnDesktopMode" title="Modo escritorio (forzar pantalla grande)">🖥️</button>
@@ -922,6 +961,13 @@
         <div class="tile">
           <div class="ic">📊</div>
           <div class="t"><div class="n">Planilla de Stock y Precios (Sheets)</div><div class="d">Editá stock, precios, costos y vencimientos por lote en Google Sheets · descuenta al vender</div></div>
+          <div class="chev">›</div>
+        </div>
+      </div>
+      <div class="card" style="padding:2px 6px; cursor:pointer;" id="tileMpAvisos">
+        <div class="tile">
+          <div class="ic">📲</div>
+          <div class="t"><div class="n">Avisos de Mercado Pago (anti-estafas)</div><div class="d">Verificá en vivo transferencias por Alias/CVU, QR y tarjeta con sonido y aviso en pantalla</div></div>
           <div class="chev">›</div>
         </div>
       </div>
@@ -1522,6 +1568,79 @@
         </details>
       </div>
     </section>
+
+    <!-- ===== AVISOS DE MERCADO PAGO (ANTI-ESTAFAS) ===== -->
+    <section id="screen-mpAvisos" class="screen">
+      <div class="back-row"><button class="back-btn" id="btnMpBack" data-back="mas">← Volver</button></div>
+
+      <div class="card">
+        <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap; margin-bottom:8px;">
+          <div style="font-weight:700; font-size:16px;">📲 Avisos de Mercado Pago</div>
+          <span class="sh-status-pill off" id="mpStatusPill">Verificando…</span>
+        </div>
+        <p id="mpStatusDetail" style="font-size:12.5px; color:var(--ink-soft); margin:0 0 12px;">
+          Recibí avisos reales con sonido y cartel verde apenas ingrese dinero a tu cuenta (Transferencias por Alias/CVU, QR y Point/tarjeta).
+        </p>
+
+        <div id="mpChannelsBadges" style="display:flex; flex-wrap:wrap; gap:6px; margin-bottom:12px;"></div>
+
+        <div class="row" style="margin-bottom:10px;">
+          <button type="button" class="btn btn-good grow" id="btnMpRefresh">🔄 Revisar pagos ahora</button>
+          <button type="button" class="btn btn-outline" id="btnMpTestAlert" style="width:auto;">🔔 Probar aviso</button>
+        </div>
+
+        <div class="toggle-row" style="padding:10px 0 8px; border-top:1px solid var(--line);">
+          <div>
+            <div class="lbl" style="font-size:13.5px;">Activar avisos automáticos en caja</div>
+            <div class="sub">Revisa ingresos cada 10 seg (y cada 4 seg al cobrar por MP/Tarjeta).</div>
+          </div>
+          <label class="switch"><input type="checkbox" id="fMpEnabled" checked><span class="track"></span></label>
+        </div>
+        <div class="toggle-row" style="padding:10px 0 8px; border-top:1px solid var(--line);">
+          <div>
+            <div class="lbl" style="font-size:13.5px;">🔊 Sonido de caja al entrar plata</div>
+            <div class="sub">Suena un timbre fuerte para enterarte aunque estés atendiendo.</div>
+          </div>
+          <label class="switch"><input type="checkbox" id="fMpSound" checked><span class="track"></span></label>
+        </div>
+        <div class="toggle-row" style="padding:10px 0 2px; border-top:1px solid var(--line);">
+          <div>
+            <div class="lbl" style="font-size:13.5px;">🗣️ Leer el monto en voz alta</div>
+            <div class="sub">Dice en voz alta cuánto ingresó y quién pagó (ideal para la compu de caja).</div>
+          </div>
+          <label class="switch"><input type="checkbox" id="fMpVoice" checked><span class="track"></span></label>
+        </div>
+      </div>
+
+      <div class="card">
+        <div style="font-weight:700; margin-bottom:6px;">🧾 Últimos ingresos verificados</div>
+        <div id="mpHistoryList">
+          <div class="empty-state" style="padding:16px 8px;"><p>Todavía no hay ingresos registrados.<br>Tocá "🔔 Probar aviso" para ver cómo suena y aparece.</p></div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div style="font-weight:700; margin-bottom:8px;">⚙️ Cómo conectar tus 3 fuentes de aviso</div>
+        <p style="font-size:12px; color:var(--ink-soft); margin:0 0 10px;">
+          Usá el link de abajo en tu celular Android (con <strong>MacroDroid</strong>) para detectar <strong>transferencias por Alias/CVU de cualquier banco</strong> en 1–2 segundos:
+        </p>
+        <div class="field">
+          <label class="field-label">Link directo para MacroDroid (celular Android)</label>
+          <input type="text" id="fMpWebhookUrl" readonly style="font-size:11.5px; font-family:'IBM Plex Mono',monospace;">
+        </div>
+        <button type="button" class="btn btn-primary" id="btnMpCopyWebhook" style="margin-bottom:10px;">📋 Copiar link para MacroDroid</button>
+
+        <details>
+          <summary style="font-size:12.5px; font-weight:700; cursor:pointer; color:var(--good);">Ver pasos completos (API Mercado Pago + MacroDroid + Gmail)</summary>
+          <ol class="sh-steps">
+            <li><strong>Actualizá <code>Código.gs</code></strong> en tu Google Sheets con el archivo <code>Codigo.gs</code> del repo y publicá <strong>Implementar → Administrar implementaciones → ✏️ → Nueva versión</strong>.</li>
+            <li><strong>Para transferencias por Alias/CVU (MacroDroid en tu celular Android):</strong> instalá MacroDroid (gratis), creá una macro con disparador <em>Notificación recibida → App: Mercado Pago</em> y acción <em>Solicitud HTTP (GET)</em> pegando el link de arriba (agregando <code>&amp;titulo=[not_title]&amp;texto=[notification]</code>).</li>
+            <li><strong>Para QR y Point/tarjeta (API oficial de MP):</strong> en <em>mercadopago.com.ar/developers</em> copiá tu <em>Access Token de producción</em> y cargalo en Apps Script → <strong>⚙ Configuración del proyecto → Propiedades del script</strong> como <code>MP_ACCESS_TOKEN</code>.</li>
+            <li><strong>Respaldo opcional por Gmail:</strong> si tus avisos de MP llegan al mismo Gmail de la planilla, agregá la propiedad <code>MP_LEER_GMAIL</code> = <code>1</code> y ejecutá una vez la función <code>autorizarGmailMP</code> desde Apps Script.</li>
+          </ol>
+        </details>
+      </div>
+    </section>
   </main>
 
   <nav class="bottomnav n5">
@@ -1843,6 +1962,15 @@
       </div>
     </div>
 
+    <div id="mpCheckoutVerifier" class="mp-verifier wait" style="display:none;">
+      <div class="mp-verifier-head">
+        <span id="mpVerifTitle">⏳ Verificando acreditación en Mercado Pago…</span>
+        <button type="button" class="btn btn-outline btn-sm" id="btnMpVerifNow" style="width:auto; padding:4px 8px; font-size:11.5px; background:var(--white);">🔄 Verificar</button>
+      </div>
+      <div id="mpVerifSub" style="font-size:12px;"></div>
+      <div id="mpVerifRecent" class="mp-mini-list" style="display:none;"></div>
+    </div>
+
     <div id="cuentaFields" style="display:none;">
       <div class="field"><label class="field-label">Cliente</label><select id="fCheckoutCliente"></select></div>
       <p style="font-size:12px; color:var(--ink-soft); margin:-6px 0 0;">El total (o la parte que falta cubrir) se suma a la deuda del cliente. Cargalo primero en "Clientes" si todavía no existe.</p>
@@ -2151,7 +2279,7 @@
 <script src="https://cdnjs.cloudflare.com/ajax/libs/JsBarcode/3.11.6/JsBarcode.all.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
 <script>
-const APP_VERSION = '2026-12-26 · Sheets sync automática';
+const APP_VERSION = '2026-12-27 · avisos Mercado Pago';
 /* ================= ESTADO / PERSISTENCIA ================= */
 /* ================= SINCRONIZACIÓN CON GOOGLE SHEETS ================= */
 /* Pegá acá la URL que te da Google Apps Script al hacer "Implementar > Nueva implementación".
@@ -2384,6 +2512,7 @@ function showScreen(name){
   if(name==='codigos') renderCodigosInternos();
   if(name==='mermas') renderMermasList();
   if(name==='sheetsStock') renderSheetsStockScreen();
+  if(name==='mpAvisos'){ renderMpAvisosScreen(); fetchMpPayments(false); }
   if(name==='vender'){ setTimeout(()=>scanInput.focus(), 50); setTimeout(updateVenderTop, 60); }
 }
 document.querySelectorAll('.nav-btn').forEach(btn=>{
@@ -2393,6 +2522,16 @@ document.getElementById('tileEtiquetas').addEventListener('click', ()=>showScree
 document.getElementById('tileSheetsStock').addEventListener('click', ()=>{
   document.getElementById('btnSheetsBack').dataset.back = 'mas';
   showScreen('sheetsStock');
+});
+document.getElementById('tileMpAvisos').addEventListener('click', ()=>{
+  document.getElementById('btnMpBack').dataset.back = 'mas';
+  showScreen('mpAvisos');
+});
+document.getElementById('btnTopMpAvisos').addEventListener('click', ()=>{
+  const active = document.querySelector('.screen.active');
+  const prev = active ? active.id.replace('screen-','') : 'vender';
+  if(prev !== 'mpAvisos') document.getElementById('btnMpBack').dataset.back = prev;
+  showScreen('mpAvisos');
 });
 document.getElementById('btnOpenSheetsStock').addEventListener('click', ()=>{
   document.getElementById('btnSheetsBack').dataset.back = 'productos';
@@ -2904,12 +3043,14 @@ document.getElementById('btnCheckout').addEventListener('click', ()=>{
     : '<option value="">No hay clientes cargados</option>';
   updatePagoRepartidoFalta();
   openModal('modalCheckout');
+  if(typeof updateCheckoutMpVerifier === 'function') updateCheckoutMpVerifier();
 });
 document.getElementById('fPagoRepartido').addEventListener('change', ()=>{
   const on = document.getElementById('fPagoRepartido').checked;
   document.getElementById('pagoSimpleBox').style.display = on? 'none':'block';
   document.getElementById('pagoRepartidoBox').style.display = on? 'block':'none';
   updatePagoRepartidoFalta();
+  if(typeof updateCheckoutMpVerifier === 'function') updateCheckoutMpVerifier();
 });
 function updatePagoRepartidoFalta(){
   if(!document.getElementById('fPagoRepartido').checked) return;
@@ -2920,6 +3061,7 @@ function updatePagoRepartidoFalta(){
   const falta = Math.max(0, total-ef-mp-tar);
   document.getElementById('pagoRepFalta').textContent = fmt(falta);
   document.getElementById('cuentaFields').style.display = falta>0.01 ? 'block':'none';
+  if(typeof updateCheckoutMpVerifier === 'function') updateCheckoutMpVerifier();
 }
 ['fPagoRepEfectivo','fPagoRepMp','fPagoRepTarjeta'].forEach(id=>{
   document.getElementById(id).addEventListener('input', updatePagoRepartidoFalta);
@@ -2931,6 +3073,7 @@ document.querySelectorAll('.method-choice button').forEach(b=>{
     document.getElementById('efectivoFields').style.display = selectedMethod==='efectivo' ? 'block' : 'none';
     document.getElementById('mpFields').style.display = selectedMethod==='mp' ? 'block' : 'none';
     document.getElementById('cuentaFields').style.display = selectedMethod==='cuenta' ? 'block' : 'none';
+    if(typeof updateCheckoutMpVerifier === 'function') updateCheckoutMpVerifier(true);
   });
 });
 document.getElementById('fCashReceived').addEventListener('input', ()=>{
@@ -2997,6 +3140,7 @@ document.getElementById('btnConfirmSale').addEventListener('click', ()=>{
     sessionId: getCurrentSession().id, voided:false
   };
   sales.push(sale);
+  if(typeof markCheckoutMpPaymentUsed === 'function') markCheckoutMpPaymentUsed(sale.id);
   save();
   closeModal('modalCheckout');
   showReceipt(sale);
@@ -8648,6 +8792,406 @@ window.addEventListener('online', ()=>{
   flushSheetStockMovements(false).then(()=>autoSyncFromSheetsIfNeeded(false));
 });
 updateSheetsShortcutBadge();
+
+/* ================= AVISOS EN VIVO DE MERCADO PAGO (ANTI-ESTAFAS) ================= */
+const LS_MP_KEYS = {
+  enabled: 'caja_mpAlertsEnabled',
+  sound: 'caja_mpAlertsSound',
+  voice: 'caja_mpAlertsVoice',
+  seenIds: 'caja_mpSeenIds',
+  usedIds: 'caja_mpUsedIds'
+};
+
+let _mpPayments = [];
+let _mpConfig = { apiActiva: false, gmailActivo: false, apiError: '' };
+let _mpBackendReady = false;
+let _mpInitialized = false;
+let _mpFetching = false;
+let _mpBannerTimer = null;
+let _mpMatchedPaymentId = null;
+
+function isMpAlertsEnabled(){ return localStorage.getItem(LS_MP_KEYS.enabled) !== '0'; }
+function isMpSoundEnabled(){ return localStorage.getItem(LS_MP_KEYS.sound) !== '0'; }
+function isMpVoiceEnabled(){ return localStorage.getItem(LS_MP_KEYS.voice) !== '0'; }
+
+function loadMpIdSet(key){
+  try{ return new Set(JSON.parse(localStorage.getItem(key) || '[]') || []); }
+  catch(e){ return new Set(); }
+}
+function saveMpIdSet(key, setObj){
+  try{
+    const arr = [...setObj].slice(-250);
+    localStorage.setItem(key, JSON.stringify(arr));
+  }catch(e){}
+}
+
+function playMpChime(){
+  if(!isMpSoundEnabled()) return;
+  try{
+    const AC = window.AudioContext || window.webkitAudioContext;
+    if(!AC) return;
+    const ctx = new AC();
+    const notes = [1046.5, 1318.5, 1567.98, 2093.0]; // Do-Mi-Sol-Do agudo estilo caja registradora
+    notes.forEach((freq, idx)=>{
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = 'triangle';
+      osc.frequency.value = freq;
+      const t0 = ctx.currentTime + idx * 0.085;
+      gain.gain.setValueAtTime(0.001, t0);
+      gain.gain.exponentialRampToValueAtTime(0.28, t0 + 0.015);
+      gain.gain.exponentialRampToValueAtTime(0.001, t0 + 0.38);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(t0);
+      osc.stop(t0 + 0.4);
+    });
+    setTimeout(()=>{ try{ ctx.close(); }catch(e){} }, 1200);
+  }catch(e){}
+}
+
+function speakMpPayment(p){
+  if(!isMpVoiceEnabled() || !('speechSynthesis' in window)) return;
+  try{
+    const montoEntero = Math.round(Number(p.monto) || 0);
+    const centavos = Math.round(((Number(p.monto) || 0) - Math.floor(Number(p.monto) || 0)) * 100);
+    let txt = 'Ingresaron ' + (centavos > 0 ? (Math.floor(Number(p.monto)) + ' pesos con ' + centavos + ' centavos') : (montoEntero + ' pesos'));
+    if(p.medio && p.medio.toLowerCase().indexOf('prueba') === -1){
+      txt += ' por ' + p.medio;
+    }
+    if(p.pagador && p.pagador !== 'Cliente Mercado Pago' && p.pagador !== 'Transferencia recibida'){
+      txt += ' de ' + p.pagador;
+    }
+    window.speechSynthesis.cancel();
+    const utt = new SpeechSynthesisUtterance(txt);
+    utt.lang = 'es-AR';
+    utt.rate = 1.02;
+    window.speechSynthesis.speak(utt);
+  }catch(e){}
+}
+
+function showMpLiveBanner(p){
+  const banner = document.getElementById('mpLiveBanner');
+  if(!banner) return;
+  const hora = p.fecha ? new Date(p.fecha).toLocaleTimeString('es-AR', { hour:'2-digit', minute:'2-digit', second:'2-digit' }) : '';
+  document.getElementById('mpBannerTime').textContent = hora;
+  document.getElementById('mpBannerAmount').textContent = fmt(p.monto);
+  const meta = [
+    p.pagador ? ('De: ' + p.pagador) : '',
+    p.medio || 'Mercado Pago',
+    p.origen || ''
+  ].filter(Boolean).join(' · ');
+  document.getElementById('mpBannerMeta').textContent = meta;
+  banner.classList.add('show');
+  playMpChime();
+  speakMpPayment(p);
+  if(_mpBannerTimer) clearTimeout(_mpBannerTimer);
+  _mpBannerTimer = setTimeout(()=>{ banner.classList.remove('show'); }, 14000);
+}
+
+function fmtHaceCuanto(iso){
+  if(!iso) return '';
+  const diffSec = Math.max(0, Math.round((Date.now() - new Date(iso).getTime()) / 1000));
+  if(diffSec < 60) return 'hace ' + diffSec + ' seg';
+  const min = Math.round(diffSec / 60);
+  if(min < 60) return 'hace ' + min + ' min';
+  const hs = Math.round(min / 60);
+  if(hs < 24) return 'hace ' + hs + ' h';
+  return new Date(iso).toLocaleDateString('es-AR');
+}
+
+function getCheckoutMpExpectedAmount(){
+  const modal = document.getElementById('modalCheckout');
+  if(!modal || !modal.classList.contains('active')) return 0;
+  const repartido = document.getElementById('fPagoRepartido')?.checked;
+  if(!repartido){
+    if(selectedMethod === 'mp' || selectedMethod === 'tarjeta'){
+      return getTicketTotals().total;
+    }
+    return 0;
+  }
+  const mp = parseFloat(document.getElementById('fPagoRepMp')?.value) || 0;
+  const tar = parseFloat(document.getElementById('fPagoRepTarjeta')?.value) || 0;
+  return mp > 0 ? mp : tar;
+}
+
+function updateCheckoutMpVerifier(triggerFetch){
+  const box = document.getElementById('mpCheckoutVerifier');
+  if(!box) return;
+  const esperado = getCheckoutMpExpectedAmount();
+  if(!(esperado > 0) || !SYNC_URL){
+    box.style.display = 'none';
+    _mpMatchedPaymentId = null;
+    return;
+  }
+  box.style.display = 'block';
+  if(triggerFetch) fetchMpPayments(true);
+
+  const titleEl = document.getElementById('mpVerifTitle');
+  const subEl = document.getElementById('mpVerifSub');
+  const recEl = document.getElementById('mpVerifRecent');
+
+  if(!_mpBackendReady){
+    box.className = 'mp-verifier wait';
+    titleEl.textContent = '⚠️ Avisos de Mercado Pago sin activar todavía';
+    subEl.textContent = 'Actualizá Código.gs en tu Google Sheets (Más → Avisos de Mercado Pago) para verificar acreditaciones en vivo.';
+    recEl.style.display = 'none';
+    _mpMatchedPaymentId = null;
+    return;
+  }
+
+  const usedIds = loadMpIdSet(LS_MP_KEYS.usedIds);
+  const ahora = Date.now();
+  const recientes15m = _mpPayments.filter(p => {
+    const t = new Date(p.fecha).getTime();
+    return !isNaN(t) && (ahora - t) <= 15 * 60 * 1000;
+  });
+
+  // Buscar pago NO usado cuyo monto coincida con el monto esperado (± $1)
+  const match = recientes15m.find(p => !usedIds.has(p.id) && Math.abs((Number(p.monto)||0) - esperado) <= 1.01);
+
+  if(match){
+    _mpMatchedPaymentId = match.id;
+    box.className = 'mp-verifier ok';
+    titleEl.textContent = '✅ PAGO VERIFICADO: ' + fmt(match.monto);
+    subEl.textContent = (match.pagador || 'Cliente') + ' · ' + (match.medio || 'Mercado Pago') + ' · ' + fmtHaceCuanto(match.fecha) + ' (' + (match.origen || 'MP') + ')';
+  } else {
+    _mpMatchedPaymentId = null;
+    box.className = 'mp-verifier wait';
+    titleEl.textContent = '⏳ Todavía no ingresó ' + fmt(esperado) + ' en Mercado Pago';
+    subEl.textContent = 'No entregues la mercadería solo por una captura. Verificando automáticamente cada 4 segundos…';
+  }
+
+  const ultimos30m = _mpPayments.filter(p => {
+    const t = new Date(p.fecha).getTime();
+    return !isNaN(t) && (ahora - t) <= 30 * 60 * 1000;
+  }).slice(0, 3);
+
+  if(ultimos30m.length){
+    recEl.style.display = 'flex';
+    recEl.innerHTML = '<div style="font-size:11px; opacity:.8; font-weight:700;">Últimos ingresos reales (30 min):</div>' +
+      ultimos30m.map(p => {
+        const usado = usedIds.has(p.id);
+        return '<div class="mp-mini-item">' +
+          '<span><strong>' + fmt(p.monto) + '</strong> · ' + escapeHtml(p.pagador || 'Cliente') + ' (' + escapeHtml(p.medio || 'MP') + ')</span>' +
+          '<span style="white-space:nowrap; opacity:.8;">' + (usado ? '✓ usado · ' : '') + fmtHaceCuanto(p.fecha) + '</span>' +
+        '</div>';
+      }).join('');
+  } else {
+    recEl.style.display = 'none';
+  }
+}
+
+function markCheckoutMpPaymentUsed(saleId){
+  if(!_mpMatchedPaymentId) return;
+  const used = loadMpIdSet(LS_MP_KEYS.usedIds);
+  used.add(_mpMatchedPaymentId);
+  saveMpIdSet(LS_MP_KEYS.usedIds, used);
+  _mpMatchedPaymentId = null;
+}
+
+function renderMpAvisosScreen(){
+  const fEn = document.getElementById('fMpEnabled');
+  const fSn = document.getElementById('fMpSound');
+  const fVo = document.getElementById('fMpVoice');
+  if(fEn) fEn.checked = isMpAlertsEnabled();
+  if(fSn) fSn.checked = isMpSoundEnabled();
+  if(fVo) fVo.checked = isMpVoiceEnabled();
+
+  const webhookInput = document.getElementById('fMpWebhookUrl');
+  if(webhookInput && SYNC_URL){
+    webhookInput.value = SYNC_URL + '?key=' + encodeURIComponent(SYNC_SECRET) + '&action=notificacionMP&titulo=[not_title]&texto=[notification]';
+  }
+
+  const pill = document.getElementById('mpStatusPill');
+  const detail = document.getElementById('mpStatusDetail');
+  const badges = document.getElementById('mpChannelsBadges');
+
+  if(!SYNC_URL){
+    pill.className = 'sh-status-pill off';
+    pill.textContent = 'Sin backend';
+  } else if(!_mpBackendReady){
+    pill.className = 'sh-status-pill pending';
+    pill.textContent = 'Falta actualizar Código.gs';
+    detail.textContent = 'Pegá el Codigo.gs actualizado en Apps Script y publicá una "Nueva versión" para activar los avisos de Mercado Pago.';
+    badges.innerHTML = '';
+  } else {
+    pill.className = 'sh-status-pill ok';
+    pill.textContent = isMpAlertsEnabled() ? 'Activo en vivo' : 'Pausado';
+    detail.textContent = 'Escuchando ingresos reales de tu cuenta. Cuando entre dinero, suena la caja y aparece un cartel verde arriba.';
+    const bList = [];
+    bList.push('<span class="sh-chip ' + (_mpConfig.apiActiva ? 'new' : '') + '">' + (_mpConfig.apiActiva ? '✓ API Mercado Pago (QR/Point)' : '○ API MP: falta MP_ACCESS_TOKEN') + '</span>');
+    bList.push('<span class="sh-chip new">✓ Celular Android (MacroDroid listo)</span>');
+    bList.push('<span class="sh-chip ' + (_mpConfig.gmailActivo ? 'new' : '') + '">' + (_mpConfig.gmailActivo ? '✓ Mails MP (Gmail)' : '○ Gmail: opcional') + '</span>');
+    if(_mpConfig.apiError) bList.push('<span class="sh-chip warn">⚠️ ' + escapeHtml(_mpConfig.apiError) + '</span>');
+    badges.innerHTML = bList.join('');
+  }
+
+  const listEl = document.getElementById('mpHistoryList');
+  if(!listEl) return;
+  if(!_mpPayments.length){
+    listEl.innerHTML = '<div class="empty-state" style="padding:16px 8px;"><p>Todavía no hay ingresos registrados.<br>Tocá "🔔 Probar aviso" para probar el sonido y el cartel.</p></div>';
+    return;
+  }
+  const usedIds = loadMpIdSet(LS_MP_KEYS.usedIds);
+  listEl.innerHTML = _mpPayments.map(p => {
+    const fechaTxt = p.fecha ? new Date(p.fecha).toLocaleString('es-AR', { day:'2-digit', month:'2-digit', hour:'2-digit', minute:'2-digit' }) : '';
+    const usado = usedIds.has(p.id);
+    return '<div class="mp-pay-row">' +
+      '<div style="min-width:0;">' +
+        '<div style="font-weight:700; font-size:14px;">' + escapeHtml(p.pagador || 'Ingreso verificado') + '</div>' +
+        '<div style="margin-top:3px;">' +
+          '<span class="mp-tag">' + escapeHtml(p.medio || 'Mercado Pago') + '</span>' +
+          '<span class="mp-tag">' + escapeHtml(p.origen || 'MP') + '</span>' +
+          (usado ? '<span class="mp-tag used">✓ Cobrado en caja</span>' : '') +
+        '</div>' +
+        '<div style="font-size:11.5px; color:var(--ink-soft); margin-top:3px;">' + escapeHtml(fechaTxt) + (p.detalle ? ' · ' + escapeHtml(p.detalle.slice(0, 70)) : '') + '</div>' +
+      '</div>' +
+      '<div class="mp-pay-amt">' + fmt(p.monto) + '</div>' +
+    '</div>';
+  }).join('');
+}
+
+async function fetchMpPayments(silent){
+  if(!SYNC_URL || _mpFetching) return false;
+  _mpFetching = true;
+  try{
+    const resp = await fetch(SYNC_URL + '?key=' + encodeURIComponent(SYNC_SECRET) + '&action=pagosMP');
+    const out = await resp.json().catch(()=>null);
+    if(!out || out.ok !== true || !Array.isArray(out.pagos)){
+      _mpBackendReady = false;
+      if(!silent){
+        toast('⚠️ Actualizá Código.gs en Google Sheets ("Nueva versión") para usar avisos de Mercado Pago');
+      }
+      if(document.getElementById('screen-mpAvisos')?.classList.contains('active')) renderMpAvisosScreen();
+      updateCheckoutMpVerifier(false);
+      return false;
+    }
+
+    _mpBackendReady = true;
+    _mpConfig = out.config || _mpConfig;
+    _mpPayments = out.pagos;
+
+    const seen = loadMpIdSet(LS_MP_KEYS.seenIds);
+    const ahora = Date.now();
+    const nuevos = [];
+
+    if(!_mpInitialized){
+      // Primera carga al abrir la app: marcamos los pagos viejos como vistos sin disparar alarmas viejas
+      _mpPayments.forEach(p => seen.add(p.id));
+      saveMpIdSet(LS_MP_KEYS.seenIds, seen);
+      _mpInitialized = true;
+    } else {
+      _mpPayments.forEach(p => {
+        if(!seen.has(p.id)){
+          seen.add(p.id);
+          const ageMs = ahora - new Date(p.fecha).getTime();
+          if(isNaN(ageMs) || ageMs < 15 * 60 * 1000){
+            nuevos.push(p);
+          }
+        }
+      });
+      if(nuevos.length){
+        saveMpIdSet(LS_MP_KEYS.seenIds, seen);
+        if(isMpAlertsEnabled()){
+          showMpLiveBanner(nuevos[0]);
+        }
+      }
+    }
+
+    if(document.getElementById('screen-mpAvisos')?.classList.contains('active')) renderMpAvisosScreen();
+    updateCheckoutMpVerifier(false);
+    if(!silent && !nuevos.length) toast('✓ Revisado (' + _mpPayments.length + ' ingreso' + (_mpPayments.length===1?'':'s') + ')');
+    return true;
+  }catch(err){
+    if(!silent) toast('⚠️ Sin conexión para revisar Mercado Pago');
+    return false;
+  } finally {
+    _mpFetching = false;
+  }
+}
+
+async function sendTestMpAlert(){
+  if(!SYNC_URL){ toast('Falta SYNC_URL'); return; }
+  if(!_mpBackendReady){
+    const ok = await fetchMpPayments(false);
+    if(!ok) return;
+  }
+  const btn = document.getElementById('btnMpTestAlert');
+  const prev = btn.textContent;
+  btn.disabled = true;
+  btn.textContent = '⏳ Probando…';
+  try{
+    const resp = await fetch(SYNC_URL, {
+      method: 'POST',
+      headers: {'Content-Type': 'text/plain;charset=utf-8'},
+      body: JSON.stringify({ key: SYNC_SECRET, action: 'probarPagoMP', monto: 1500 })
+    });
+    const out = await resp.json().catch(()=>null);
+    if(out && out.ok && out.ingreso){
+      await fetchMpPayments(true);
+    } else {
+      toast('⚠️ ' + (out && out.error ? out.error : 'No se pudo enviar el aviso de prueba'));
+    }
+  }catch(e){
+    toast('⚠️ Sin conexión');
+  } finally {
+    btn.disabled = false;
+    btn.textContent = prev;
+  }
+}
+
+document.getElementById('btnMpBannerClose').addEventListener('click', ()=>{
+  document.getElementById('mpLiveBanner').classList.remove('show');
+});
+document.getElementById('btnMpBannerVer').addEventListener('click', ()=>{
+  document.getElementById('mpLiveBanner').classList.remove('show');
+  showScreen('mpAvisos');
+});
+document.getElementById('btnMpRefresh').addEventListener('click', ()=>fetchMpPayments(false));
+document.getElementById('btnMpTestAlert').addEventListener('click', sendTestMpAlert);
+document.getElementById('btnMpVerifNow').addEventListener('click', ()=>fetchMpPayments(false));
+document.getElementById('btnMpCopyWebhook').addEventListener('click', ()=>{
+  const val = document.getElementById('fMpWebhookUrl').value;
+  if(!val) return;
+  if(navigator.clipboard && navigator.clipboard.writeText){
+    navigator.clipboard.writeText(val).then(()=>toast('📋 Link para MacroDroid copiado')).catch(()=>{
+      document.getElementById('fMpWebhookUrl').select();
+      document.execCommand('copy');
+      toast('📋 Link copiado');
+    });
+  } else {
+    document.getElementById('fMpWebhookUrl').select();
+    document.execCommand('copy');
+    toast('📋 Link copiado');
+  }
+});
+document.getElementById('fMpEnabled').addEventListener('change', (e)=>{
+  localStorage.setItem(LS_MP_KEYS.enabled, e.target.checked ? '1' : '0');
+  renderMpAvisosScreen();
+  toast(e.target.checked ? 'Avisos de Mercado Pago activados' : 'Avisos de Mercado Pago pausados');
+});
+document.getElementById('fMpSound').addEventListener('change', (e)=>{
+  localStorage.setItem(LS_MP_KEYS.sound, e.target.checked ? '1' : '0');
+  if(e.target.checked) playMpChime();
+});
+document.getElementById('fMpVoice').addEventListener('change', (e)=>{
+  localStorage.setItem(LS_MP_KEYS.voice, e.target.checked ? '1' : '0');
+});
+
+// Polling rápido en segundo plano: cada 4s si está cobrando por MP/Tarjeta, cada 10s en espera
+let _mpTickCount = 0;
+setInterval(()=>{
+  if(document.visibilityState !== 'visible' || !SYNC_URL || !isMpAlertsEnabled()) return;
+  const cobrandoMp = getCheckoutMpExpectedAmount() > 0;
+  _mpTickCount++;
+  if(cobrandoMp){
+    fetchMpPayments(true);
+  } else if(_mpTickCount % 3 === 0){ // cada ~12s en modo normal
+    fetchMpPayments(true);
+  }
+}, 4000);
+setTimeout(()=>{ if(SYNC_URL && isMpAlertsEnabled()) fetchMpPayments(true); }, 1800);
 
 /* ================= INIT ================= */
 document.getElementById('btnFullscreen').addEventListener('click', ()=>{
