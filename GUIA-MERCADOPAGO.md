@@ -21,7 +21,7 @@ Como las transferencias por Alias/CVU desde otros bancos (Galicia, Santander, Br
 2. Abrí Caja Despensa → **📲 Avisos de Mercado Pago** → tocá **📋 Copiar link para MacroDroid** (y pasátelo por WhatsApp a ese celular).
 3. En MacroDroid, tocá **+ Añadir macro**:
    - **Disparador (rojo):** *Eventos del dispositivo → Notificación → Notificación recibida → Seleccionar aplicación →* elegí **Mercado Pago** (también podés sumar otras billeteras/bancos si querés). Dejá el texto en *Cualquiera*.
-   - **Acción (azul):** *Aplicaciones / Web → Solicitud HTTP (GET)* → pegá el link que copiaste (termina en `&titulo=[not_title]&texto=[notification]`). Activá la casilla **Codificar parámetros URL** (*URL encode*).
+   - **Acción (azul):** *Aplicaciones / Web → Solicitud HTTP (GET)* → pegá el link que copiaste (termina en `&titulo={not_title}&texto={notification}`). Activá la casilla **Codificar parámetros URL** (*URL encode*).
    - Poné un nombre (ej. `Avisos MP Caja`) y tocá **Guardar** (✓).
 4. Listo: cada vez que alguien te transfiera a tu Alias/CVU o te pague por QR/Point, **en 1–2 segundos** suena y aparece en tu Caja Despensa.
    - *(El script ignora automáticamente tus propios pagos, transferencias salientes, códigos de seguridad y promociones).*

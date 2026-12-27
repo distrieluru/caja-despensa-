@@ -1634,7 +1634,7 @@
           <summary style="font-size:12.5px; font-weight:700; cursor:pointer; color:var(--good);">Ver pasos completos (API Mercado Pago + MacroDroid + Gmail)</summary>
           <ol class="sh-steps">
             <li><strong>Actualizá <code>Código.gs</code></strong> en tu Google Sheets con el archivo <code>Codigo.gs</code> del repo y publicá <strong>Implementar → Administrar implementaciones → ✏️ → Nueva versión</strong>.</li>
-            <li><strong>Para transferencias por Alias/CVU (MacroDroid en tu celular Android):</strong> instalá MacroDroid (gratis), creá una macro con disparador <em>Notificación recibida → App: Mercado Pago</em> y acción <em>Solicitud HTTP (GET)</em> pegando el link de arriba (agregando <code>&amp;titulo=[not_title]&amp;texto=[notification]</code>).</li>
+            <li><strong>Para transferencias por Alias/CVU (MacroDroid en tu celular Android):</strong> instalá MacroDroid (gratis), creá una macro con disparador <em>Notificación recibida → App: Mercado Pago</em> y acción <em>Solicitud HTTP (GET)</em> pegando el link de arriba (termina en <code>&amp;titulo={not_title}&amp;texto={notification}</code>).</li>
             <li><strong>Para QR y Point/tarjeta (API oficial de MP):</strong> en <em>mercadopago.com.ar/developers</em> copiá tu <em>Access Token de producción</em> y cargalo en Apps Script → <strong>⚙ Configuración del proyecto → Propiedades del script</strong> como <code>MP_ACCESS_TOKEN</code>.</li>
             <li><strong>Respaldo opcional por Gmail:</strong> si tus avisos de MP llegan al mismo Gmail de la planilla, agregá la propiedad <code>MP_LEER_GMAIL</code> = <code>1</code> y ejecutá una vez la función <code>autorizarGmailMP</code> desde Apps Script.</li>
           </ol>
@@ -9000,7 +9000,7 @@ function renderMpAvisosScreen(){
 
   const webhookInput = document.getElementById('fMpWebhookUrl');
   if(webhookInput && SYNC_URL){
-    webhookInput.value = SYNC_URL + '?key=' + encodeURIComponent(SYNC_SECRET) + '&action=notificacionMP&titulo=[not_title]&texto=[notification]';
+    webhookInput.value = SYNC_URL + '?key=' + encodeURIComponent(SYNC_SECRET) + '&action=notificacionMP&titulo={not_title}&texto={notification}';
   }
 
   const pill = document.getElementById('mpStatusPill');
