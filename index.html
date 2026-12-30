@@ -2075,7 +2075,7 @@
     <div class="field"><label class="field-label">Descripción</label><input type="text" id="fManualDesc" placeholder="Ej: Bolsa, encargo, varios"></div>
     <div class="field"><label class="field-label">Precio</label><input type="number" id="fManualPrice" placeholder="0" inputmode="decimal"></div>
     <div class="field"><label class="field-label">Cantidad</label><input type="number" id="fManualQty" placeholder="1" value="1" min="1" inputmode="numeric"></div>
-    <button class="btn btn-good" id="btnConfirmManualPrice">Agregar a la venta</button>
+    <button class="btn btn-good" id="btnConfirmManualPrice">Agregar a la venta (Enter)</button>
   </div>
 </div>
 
@@ -2254,7 +2254,7 @@
       <div class="field"><label class="field-label">Cliente</label><select id="fCheckoutCliente"></select></div>
       <p style="font-size:12px; color:var(--ink-soft); margin:-6px 0 0;">El total (o la parte que falta cubrir) se suma a la deuda del cliente. Cargalo primero en "Clientes" si todavía no existe.</p>
     </div>
-    <button class="btn btn-good" id="btnConfirmSale" style="margin-top:16px;">Confirmar venta</button>
+    <button class="btn btn-good" id="btnConfirmSale" style="margin-top:16px;">Confirmar venta (Enter)</button>
   </div>
 </div>
 </div>
@@ -2847,8 +2847,16 @@ function closeModal(id){
 document.querySelectorAll('[data-close]').forEach(el=>{
   el.addEventListener('click', ()=>closeModal(el.dataset.close));
 });
+const BACKDROP_CLOSE_MODALS = new Set(['modalQRFull','modalTicket','modalVentaDetail']);
 document.querySelectorAll('.modal-backdrop').forEach(bd=>{
-  bd.addEventListener('click', (e)=>{ if(e.target===bd) closeModal(bd.id); });
+  let downOnBackdrop = false;
+  bd.addEventListener('mousedown', (e)=>{ downOnBackdrop = (e.target === bd); });
+  bd.addEventListener('click', (e)=>{
+    if(e.target === bd && downOnBackdrop && BACKDROP_CLOSE_MODALS.has(bd.id)){
+      closeModal(bd.id);
+    }
+    downOnBackdrop = false;
+  });
 });
 
 /* ================= VENDER: búsqueda / scan ================= */
@@ -3323,6 +3331,9 @@ document.getElementById('btnCheckout').addEventListener('click', ()=>{
   updatePagoRepartidoFalta();
   openModal('modalCheckout');
   if(typeof updateCheckoutMpVerifier === 'function') updateCheckoutMpVerifier();
+  if(document.documentElement.classList.contains('desktop-mode')){
+    setTimeout(()=>{ const inp = document.getElementById('fCashReceived'); if(inp) inp.focus(); }, 60);
+  }
 });
 document.getElementById('fPagoRepartido').addEventListener('change', ()=>{
   const on = document.getElementById('fPagoRepartido').checked;
@@ -5937,7 +5948,7 @@ if(btnDarkModeEl){
 }
 applyDarkMode();
 
-/* ---- atajos rápidos de teclado POS (Heurística Nielsen: F2 buscar, F4 cobrar, Esc cerrar) ---- */
+/* ---- atajos rápidos de teclado POS (Heurística Nielsen: F2 buscar, F4 cobrar, Enter confirmar, Esc cerrar) ---- */
 document.addEventListener('keydown', (e)=>{
   if(e.key==='F2'){
     e.preventDefault();
@@ -5954,6 +5965,22 @@ document.addEventListener('keydown', (e)=>{
     if(document.querySelector('.modal-backdrop.active')) return;
     if(document.getElementById('screen-vender').classList.contains('active')){
       document.getElementById('btnCheckout').click();
+    }
+  } else if(e.key==='Enter' && !e.repeat){
+    const openModals = document.querySelectorAll('.modal-backdrop.active');
+    const top = openModals.length ? openModals[openModals.length - 1] : null;
+    if(!top) return;
+    const a = document.activeElement;
+    if(a && (a.tagName==='TEXTAREA' || a.hasAttribute('data-close'))) return;
+    if(top.id==='modalCheckout'){
+      if(a && (a.id==='btnShowQRCheckout' || a.id==='btnMpVerifNow')) return;
+      e.preventDefault();
+      const btn = document.getElementById('btnConfirmSale');
+      if(btn && !btn.disabled) btn.click();
+    } else if(top.id==='modalManualPrice'){
+      e.preventDefault();
+      const btn = document.getElementById('btnConfirmManualPrice');
+      if(btn && !btn.disabled) btn.click();
     }
   } else if(e.key==='Escape'){
     const openModals = document.querySelectorAll('.modal-backdrop.active');
