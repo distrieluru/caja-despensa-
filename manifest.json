@@ -1,13 +1,13 @@
 {
-  "name": "Caja Despensa",
-  "short_name": "Caja",
-  "description": "Sistema de caja y autoservicio para despensa",
+  "name": "Minimercado M y M · Caja",
+  "short_name": "M y M",
+  "description": "Sistema de caja y autoservicio para Minimercado M y M",
   "start_url": "./index.html",
   "scope": "./",
   "display": "standalone",
   "orientation": "portrait-primary",
-  "background_color": "#1E2A22",
-  "theme_color": "#1E2A22",
+  "background_color": "#111214",
+  "theme_color": "#111214",
   "icons": [
     { "src": "icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any maskable" },
     { "src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" }
