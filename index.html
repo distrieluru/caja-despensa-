@@ -764,20 +764,31 @@
     border-bottom:2px solid var(--accent-bright);
     padding:10px 14px; gap:10px;
   }
-  html.desktop-mode header.topbar{padding:12px 28px;}
-  header.topbar .brand{display:flex; align-items:center; gap:10px; min-width:0;}
-  .mym-logo-svg{width:38px; height:38px; flex-shrink:0; display:block;}
-  html.desktop-mode .mym-logo-svg{width:44px; height:44px;}
+  header.topbar .brand{display:flex; align-items:center; gap:10px; min-width:0; flex-shrink:0;}
+  .mym-logo-svg{width:36px; height:36px; flex-shrink:0; display:block;}
+  html.desktop-mode .mym-logo-svg{width:42px; height:42px;}
   .mym-brand-text{display:flex; flex-direction:column; line-height:1.05; min-width:0;}
-  .mym-brand-title{
-    font-family:'Space Grotesk',sans-serif; font-weight:700; font-size:17px; letter-spacing:-.3px;
-    color:#FFFFFF; white-space:nowrap; display:flex; align-items:baseline; gap:5px;
+  header.topbar .brand .mym-brand-title{
+    font-family:'Space Grotesk',sans-serif; font-weight:700; font-size:16.5px; letter-spacing:-.3px;
+    color:#FFFFFF; white-space:nowrap; display:flex; align-items:baseline; gap:5px; margin:0;
   }
-  html.desktop-mode .mym-brand-title{font-size:21px;}
-  .mym-brand-title .mym-y{color:#F97316; font-style:italic; margin:0 1px;}
+  html.desktop-mode header.topbar .brand .mym-brand-title{font-size:21px;}
+  header.topbar .brand .mym-brand-title span,
+  html.desktop-mode header.topbar .brand .mym-brand-title span{
+    font-family:inherit; font-size:inherit; font-weight:inherit; opacity:1; color:inherit;
+  }
+  header.topbar .brand .mym-brand-title .mym-y,
+  html.desktop-mode header.topbar .brand .mym-brand-title .mym-y{
+    color:#F97316; font-style:italic; margin:0 1px;
+  }
   .mym-swoosh{width:104px; height:7px; display:block; margin-top:2px;}
-  html.desktop-mode .mym-swoosh{width:128px; height:8px;}
-  .live-clock{color:var(--chrome-muted); opacity:1;}
+  html.desktop-mode .mym-swoosh{width:132px; height:8px;}
+
+  .topbar-actions{display:flex; align-items:center; gap:7px; flex-shrink:0; min-width:0;}
+  .live-clock{color:var(--chrome-muted); opacity:1; font-size:12px; margin-right:4px;}
+  @media (max-width:960px){
+    html.desktop-mode .live-clock{display:none;}
+  }
 
   .fullscreen-btn{
     background:rgba(255,255,255,0.09); border:1px solid rgba(255,255,255,0.12);
@@ -788,6 +799,8 @@
   .fullscreen-btn.on, html.desktop-mode.nav-collapsed #btnToggleNav{
     background:var(--accent); color:#FFFFFF; border-color:var(--accent-bright);
   }
+  .session-pill{white-space:nowrap; flex-shrink:0;}
+  html.desktop-mode .session-pill{font-size:12.5px; padding:6px 12px;}
   .session-pill.open{
     background:rgba(34,197,94,0.16); color:#86EFAC;
     border:1px solid rgba(34,197,94,0.35); font-weight:700;
@@ -797,6 +810,21 @@
     border:1px solid rgba(255,255,255,0.12);
   }
 
+  /* Layout escritorio alineado: barra superior de punta a punta + menú lateral debajo sin cortar ni encimar */
+  html.desktop-mode body{display:block; overflow-x:hidden;}
+  html.desktop-mode header.topbar{
+    position:fixed; top:0; left:0; right:0; height:64px; z-index:40;
+    padding:0 22px; gap:14px;
+  }
+  html.desktop-mode #app{
+    max-width:none; width:calc(100% - 210px); margin-left:210px;
+    padding-top:64px; min-height:100vh; min-width:0; overflow-x:hidden;
+  }
+  html.desktop-mode.nav-collapsed #app{width:100%; margin-left:0;}
+  html.desktop-mode main{padding:18px 22px 48px; max-width:none; min-width:0;}
+  html.desktop-mode .ticket{min-width:0;}
+  html.desktop-mode #screen-vender.hide-scan{height:calc(100vh - var(--vender-top, 82px) - 18px);}
+
   /* Navegación móvil inferior y menú lateral escritorio en negro carbón + naranja */
   nav.bottomnav{
     background:var(--chrome); border-top:1px solid var(--chrome-border);
@@ -805,10 +833,11 @@
   nav.bottomnav button:hover{color:#FFFFFF;}
   nav.bottomnav button.active{color:var(--accent-bright);}
   html.desktop-mode nav.bottomnav{
+    top:64px; height:calc(100vh - 64px); width:210px; z-index:30;
     background:var(--chrome); border-right:1px solid var(--chrome-border);
-    padding:18px 10px;
+    padding:14px 10px;
   }
-  html.desktop-mode nav.bottomnav button{color:var(--chrome-muted); border-radius:11px;}
+  html.desktop-mode nav.bottomnav button{color:var(--chrome-muted); border-radius:11px; padding:12px 14px; font-size:14.5px;}
   html.desktop-mode nav.bottomnav button:hover{background:rgba(255,255,255,0.07); color:#FFFFFF;}
   html.desktop-mode nav.bottomnav button.active{
     background:var(--accent); color:#FFFFFF;
