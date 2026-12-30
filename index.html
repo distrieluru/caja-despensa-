@@ -634,6 +634,21 @@
   .badge-pill.ok{background:var(--good-bg); color:var(--good);}
   .badge-pill.warn{background:var(--warn-bg); color:var(--warn);}
   .badge-pill.muted{background:var(--paper-dim); color:var(--ink-soft);}
+  .venta-num{
+    min-width:36px; height:28px; padding:0 7px; border-radius:8px;
+    background:var(--paper-dim); color:var(--ink);
+    font-family:'IBM Plex Mono',monospace; font-size:12px; font-weight:700;
+    display:inline-flex; align-items:center; justify-content:center; flex-shrink:0;
+  }
+  .venta-num.voided{background:var(--warn-bg); color:var(--warn); opacity:.75;}
+  .venta-day-hdr{
+    display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap;
+    padding:9px 8px; margin:8px -4px 2px; border-radius:9px;
+    background:var(--paper); font-size:12px; font-weight:700; color:var(--ink-soft);
+  }
+  .venta-day-hdr:first-child{margin-top:4px;}
+  .venta-day-hdr .day-tot{font-family:'IBM Plex Mono',monospace; color:var(--good); font-weight:700;}
+  .kpi .sub{font-size:11px; color:var(--ink-soft); margin-top:2px; font-family:'IBM Plex Mono',monospace;}
 
   /* ---- barras de reporte ---- */
   .rep-bar-row{padding:8px 2px;}
@@ -1312,7 +1327,31 @@
         <div class="field grow"><label class="field-label">Desde</label><input type="date" id="fVentasDesde"></div>
         <div class="field grow"><label class="field-label">Hasta</label><input type="date" id="fVentasHasta"></div>
       </div>
-      <button class="btn btn-outline btn-sm" id="btnVentasQuitarFiltro" style="margin-bottom:12px;">Quitar filtro</button>
+      <div class="row" style="margin-bottom:12px; flex-wrap:wrap; gap:8px;">
+        <button class="btn btn-outline btn-sm" id="btnVentasHoy" style="width:auto;">📅 Solo hoy</button>
+        <button class="btn btn-outline btn-sm" id="btnVentasAyer" style="width:auto;">Ayer</button>
+        <button class="btn btn-outline btn-sm" id="btnVentasQuitarFiltro" style="width:auto;">Quitar filtro</button>
+      </div>
+      <div class="kpi-grid" id="ventasSummaryGrid">
+        <div class="kpi">
+          <div class="lbl" id="ventasKpiTotalLbl">Total vendido hoy</div>
+          <div class="val" id="ventasKpiTotal" style="color:var(--good);">$0</div>
+        </div>
+        <div class="kpi">
+          <div class="lbl" id="ventasKpiCantLbl">Ventas hoy</div>
+          <div class="val" id="ventasKpiCant">0</div>
+          <div class="sub" id="ventasKpiCantSub"></div>
+        </div>
+        <div class="kpi">
+          <div class="lbl" id="ventasKpiEfLbl">Efectivo hoy</div>
+          <div class="val" id="ventasKpiEf">$0</div>
+        </div>
+        <div class="kpi">
+          <div class="lbl" id="ventasKpiMpLbl">MP / Tarjeta hoy</div>
+          <div class="val" id="ventasKpiMp">$0</div>
+          <div class="sub" id="ventasKpiMpSub"></div>
+        </div>
+      </div>
       <div class="card" style="padding:4px 12px;">
         <div id="ventasList"></div>
         <div id="ventasEmpty" class="empty-state" style="display:none;"><p>Todavía no hay ventas registradas.</p></div>
@@ -2279,7 +2318,7 @@
 <script src="https://cdnjs.cloudflare.com/ajax/libs/JsBarcode/3.11.6/JsBarcode.all.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
 <script>
-const APP_VERSION = '2026-12-27 · avisos Mercado Pago';
+const APP_VERSION = '2026-12-29 · ventas numeradas y total del día';
 /* ================= ESTADO / PERSISTENCIA ================= */
 /* ================= SINCRONIZACIÓN CON GOOGLE SHEETS ================= */
 /* Pegá acá la URL que te da Google Apps Script al hacer "Implementar > Nueva implementación".
@@ -5850,27 +5889,140 @@ function renderVentasList(){
   const box = document.getElementById('ventasList');
   const desde = document.getElementById('fVentasDesde').value;
   const hasta = document.getElementById('fVentasHasta').value;
-  let list = sales.filter(s=>!s.deleted);
-  if(desde) list = list.filter(s=> new Date(s.date) >= new Date(desde+'T00:00:00'));
-  if(hasta) list = list.filter(s=> new Date(s.date) <= new Date(hasta+'T23:59:59'));
-  list = list.sort((a,b)=>new Date(b.date)-new Date(a.date)).slice(0,200);
-  document.getElementById('ventasEmpty').style.display = list.length? 'none':'block';
-  box.innerHTML = list.map(s=>{
-    const methodLabel = s.payments && s.payments.length>1 ? 'Mixto' : ({efectivo:'Efectivo', mp:'MP/Transf.', tarjeta:'Tarjeta', cuenta:'Fiado'}[s.paymentMethod]||s.paymentMethod);
-    return `<div class="mgmt-row" data-id="${s.id}">
-      <div class="info">
-        <div class="n">${fmt(s.total)} · ${methodLabel}</div>
-        <div class="m">${new Date(s.date).toLocaleString('es-AR')}${s.cashierName?' · '+escapeHtml(s.cashierName):''}</div>
-      </div>
-      <span class="badge-pill ${s.voided?'warn':'ok'}">${s.voided?'Anulada':s.items.length+' ít.'}</span>
-    </div>`;
-  }).join('');
+  let allList = sales.filter(s=>!s.deleted);
+  if(desde) allList = allList.filter(s=> new Date(s.date) >= new Date(desde+'T00:00:00'));
+  if(hasta) allList = allList.filter(s=> new Date(s.date) <= new Date(hasta+'T23:59:59.999'));
+  allList = allList.sort((a,b)=>new Date(b.date)-new Date(a.date));
+
+  const now = new Date();
+  const todayKey = repYmd(now);
+  const yestDate = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1);
+  const yestKey = repYmd(yestDate);
+  const hasFilter = Boolean(desde || hasta);
+
+  // Resumen superior: si no hay filtro de fecha, muestra lo vendido HOY; si hay filtro, muestra ese día o período
+  const kpiSource = hasFilter
+    ? allList
+    : allList.filter(s => { const d = new Date(s.date); return !isNaN(d) && repYmd(d) === todayKey; });
+  const kpiActivas = kpiSource.filter(s => !s.voided);
+  const kpiAnuladas = kpiSource.length - kpiActivas.length;
+  const kpiTotal = kpiActivas.reduce((acc, s) => acc + (Number(s.total) || 0), 0);
+
+  const byMethod = { efectivo: 0, mp: 0, tarjeta: 0, cuenta: 0 };
+  kpiActivas.forEach(s => {
+    const saleTotal = Number(s.total) || 0;
+    if(s.payments && s.payments.length){
+      const rawSum = s.payments.reduce((a, p) => a + (Number(p.amount) || 0), 0);
+      const scale = rawSum > 0 ? (saleTotal / rawSum) : 1;
+      s.payments.forEach(p => {
+        if(byMethod[p.method] !== undefined) byMethod[p.method] += (Number(p.amount) || 0) * scale;
+      });
+    } else if(byMethod[s.paymentMethod] !== undefined){
+      byMethod[s.paymentMethod] += saleTotal;
+    }
+  });
+
+  let sufijo = 'hoy';
+  if(hasFilter){
+    if(desde && hasta && desde === hasta){
+      sufijo = desde === todayKey ? 'hoy' : (desde === yestKey ? 'ayer' : repParse(desde).toLocaleDateString('es-AR', { day:'2-digit', month:'2-digit' }));
+    } else {
+      sufijo = 'del período';
+    }
+  }
+  const setTxt = (id, v) => { const el = document.getElementById(id); if(el) el.textContent = v; };
+  setTxt('ventasKpiTotalLbl', 'Total vendido ' + sufijo);
+  setTxt('ventasKpiTotal', fmt(kpiTotal));
+  setTxt('ventasKpiCantLbl', 'Ventas ' + sufijo);
+  setTxt('ventasKpiCant', String(kpiActivas.length));
+  setTxt('ventasKpiCantSub', kpiAnuladas ? (kpiAnuladas + ' anulada' + (kpiAnuladas===1?'':'s')) : '');
+  setTxt('ventasKpiEfLbl', 'Efectivo ' + sufijo);
+  setTxt('ventasKpiEf', fmt(byMethod.efectivo));
+  setTxt('ventasKpiMpLbl', 'MP / Tarjeta ' + sufijo);
+  setTxt('ventasKpiMp', fmt(byMethod.mp + byMethod.tarjeta));
+  const mpParts = [];
+  if(byMethod.mp > 0 && byMethod.tarjeta > 0) mpParts.push('MP ' + fmt(byMethod.mp) + ' · Tarj ' + fmt(byMethod.tarjeta));
+  else if(byMethod.tarjeta > 0) mpParts.push('Tarjeta ' + fmt(byMethod.tarjeta));
+  if(byMethod.cuenta > 0) mpParts.push('Fiado ' + fmt(byMethod.cuenta));
+  setTxt('ventasKpiMpSub', mpParts.join(' · '));
+
+  // Agrupar todas las ventas filtradas por día para numerar #1..#N y calcular total exacto de cada día
+  const dayGroups = [];
+  const dayMap = {};
+  allList.forEach(s => {
+    const d = new Date(s.date);
+    const key = isNaN(d) ? 'sin-fecha' : repYmd(d);
+    if(!dayMap[key]){
+      dayMap[key] = { key, dateObj: isNaN(d) ? null : d, sales: [], activeCount: 0, voidedCount: 0, total: 0 };
+      dayGroups.push(dayMap[key]);
+    }
+    const g = dayMap[key];
+    g.sales.push(s);
+    if(s.voided){
+      g.voidedCount++;
+    } else {
+      g.activeCount++;
+      g.total += (Number(s.total) || 0);
+    }
+  });
+
+  document.getElementById('ventasEmpty').style.display = allList.length ? 'none' : 'block';
+
+  const MAX_SHOW = 500;
+  let shown = 0;
+  const htmlParts = [];
+  for(const g of dayGroups){
+    if(shown >= MAX_SHOW) break;
+    let dayLabel = 'Sin fecha';
+    if(g.dateObj){
+      const ddmmyyyy = g.dateObj.toLocaleDateString('es-AR', { day:'2-digit', month:'2-digit', year:'numeric' });
+      if(g.key === todayKey) dayLabel = '📅 Hoy · ' + ddmmyyyy;
+      else if(g.key === yestKey) dayLabel = 'Ayer · ' + ddmmyyyy;
+      else dayLabel = g.dateObj.toLocaleDateString('es-AR', { weekday:'short', day:'2-digit', month:'2-digit', year:'numeric' });
+    }
+    const cntTxt = g.activeCount + ' venta' + (g.activeCount === 1 ? '' : 's') + (g.voidedCount ? ' (+' + g.voidedCount + ' an.)' : '');
+    htmlParts.push(`<div class="venta-day-hdr"><span>${escapeHtml(dayLabel)}</span><span class="day-tot">${cntTxt} · ${fmt(g.total)}</span></div>`);
+
+    let nextNum = g.activeCount;
+    for(const s of g.sales){
+      if(shown >= MAX_SHOW) break;
+      shown++;
+      const numBadge = s.voided
+        ? `<span class="venta-num voided" title="Venta anulada">✕</span>`
+        : `<span class="venta-num">#${nextNum--}</span>`;
+      const methodLabel = s.payments && s.payments.length>1 ? 'Mixto' : ({efectivo:'Efectivo', mp:'MP/Transf.', tarjeta:'Tarjeta', cuenta:'Fiado'}[s.paymentMethod]||s.paymentMethod);
+      const itemCount = Array.isArray(s.items) ? s.items.length : 0;
+      htmlParts.push(`<div class="mgmt-row" data-id="${s.id}">
+        ${numBadge}
+        <div class="info">
+          <div class="n">${fmt(s.total)} · ${methodLabel}</div>
+          <div class="m">${new Date(s.date).toLocaleString('es-AR')}${s.cashierName?' · '+escapeHtml(s.cashierName):''}</div>
+        </div>
+        <span class="badge-pill ${s.voided?'warn':'ok'}">${s.voided?'Anulada':itemCount+' ít.'}</span>
+      </div>`);
+    }
+  }
+  box.innerHTML = htmlParts.join('');
   box.querySelectorAll('.mgmt-row').forEach(el=>{
     el.addEventListener('click', ()=>openVentaDetail(el.dataset.id));
   });
 }
 document.getElementById('fVentasDesde').addEventListener('change', renderVentasList);
 document.getElementById('fVentasHasta').addEventListener('change', renderVentasList);
+document.getElementById('btnVentasHoy').addEventListener('click', ()=>{
+  const v = repYmd(new Date());
+  document.getElementById('fVentasDesde').value = v;
+  document.getElementById('fVentasHasta').value = v;
+  renderVentasList();
+});
+document.getElementById('btnVentasAyer').addEventListener('click', ()=>{
+  const n = new Date();
+  const a = new Date(n.getFullYear(), n.getMonth(), n.getDate() - 1);
+  const v = repYmd(a);
+  document.getElementById('fVentasDesde').value = v;
+  document.getElementById('fVentasHasta').value = v;
+  renderVentasList();
+});
 document.getElementById('btnVentasQuitarFiltro').addEventListener('click', ()=>{
   document.getElementById('fVentasDesde').value = '';
   document.getElementById('fVentasHasta').value = '';
