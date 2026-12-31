@@ -933,6 +933,38 @@
   .price-tag, .price-tag .pt-name, .price-tag .pt-date, .price-tag .pt-specs,
   .price-tag .pt-price, .price-tag .pt-sub b, .price-tag .pt-std-bc .pt-barcode-num{color:#121316;}
   .price-tag{border-color:#121316; background:#FFFFFF;}
+
+  /* ---- suspender y reanudar ventas en espera ---- */
+  .ticket-head-actions{display:flex; align-items:center; gap:8px; flex-wrap:wrap; justify-content:flex-end;}
+  #btnSuspendSale.empty-cart{opacity:.55;}
+  .suspended-bar{
+    display:none; padding:10px 14px; background:var(--accent-soft);
+    border-bottom:1.5px solid var(--accent-bright); gap:8px; flex-direction:column;
+  }
+  .suspended-bar.show{display:flex;}
+  .suspended-bar-head{
+    display:flex; align-items:center; justify-content:space-between; gap:8px;
+    font-size:11.5px; font-weight:800; text-transform:uppercase; letter-spacing:.4px;
+    color:var(--accent-deep);
+  }
+  .suspended-list{display:flex; flex-direction:column; gap:6px; max-height:150px; overflow-y:auto;}
+  .suspended-item{
+    display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap;
+    background:var(--white); border:1px solid var(--line); border-radius:10px; padding:7px 10px;
+  }
+  .suspended-info{min-width:0; flex:1;}
+  .suspended-title{font-size:12.5px; font-weight:700; color:var(--ink); white-space:nowrap; overflow:hidden; text-overflow:ellipsis;}
+  .suspended-meta{font-size:11px; color:var(--ink-soft); font-family:'IBM Plex Mono',monospace; margin-top:1px; font-variant-numeric:tabular-nums;}
+  .suspended-btns{display:flex; align-items:center; gap:6px; flex-shrink:0;}
+  .btn-resume-sale{
+    background:var(--accent); color:#FFFFFF; border:none; border-radius:8px;
+    padding:6px 11px; font-size:12px; font-weight:700; display:inline-flex; align-items:center; gap:5px;
+  }
+  .btn-resume-sale:hover{background:var(--accent-hover);}
+  .btn-drop-sale{
+    background:var(--warn-bg); color:var(--warn); border:none; border-radius:8px;
+    width:28px; height:28px; font-size:13px; font-weight:700; display:inline-flex; align-items:center; justify-content:center;
+  }
 </style>
 </head>
 <body>
@@ -1032,11 +1064,18 @@
             <h2>Venta actual</h2>
             <p id="ticketMeta">0 ítems</p>
           </div>
-          <button class="btn btn-outline btn-sm" id="btnManualPrice" title="Cargar un ítem sin código, con precio a mano">$ Precio manual</button>
-          <button class="scan-toggle-btn" id="btnToggleScanPanel" title="Mostrar/ocultar buscador">
-            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.35-4.35"/></svg>
-          </button>
+          <div class="ticket-head-actions">
+            <button class="btn btn-outline btn-sm" id="btnSuspendSale" title="Poner esta venta en espera para cobrar a otro cliente (F6)">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><rect x="6" y="4" width="4" height="16" rx="1"/><rect x="14" y="4" width="4" height="16" rx="1"/></svg>
+              Suspender
+            </button>
+            <button class="btn btn-outline btn-sm" id="btnManualPrice" title="Cargar un ítem sin código, con precio a mano">$ Precio manual</button>
+            <button class="scan-toggle-btn" id="btnToggleScanPanel" title="Mostrar/ocultar buscador">
+              <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.35-4.35"/></svg>
+            </button>
+          </div>
         </div>
+        <div id="suspendedBar" class="suspended-bar" aria-live="polite"></div>
         <div class="pos-table-wrap">
           <table class="pos-table">
             <thead>
@@ -2571,7 +2610,7 @@
 <script src="https://cdnjs.cloudflare.com/ajax/libs/JsBarcode/3.11.6/JsBarcode.all.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
 <script>
-const APP_VERSION = '2026-12-29 · Minimercado M y M (Naranja & Negro)';
+const APP_VERSION = '2026-12-31 · Minimercado M y M (Suspender venta)';
 /* ================= ESTADO / PERSISTENCIA ================= */
 /* ================= SINCRONIZACIÓN CON GOOGLE SHEETS ================= */
 /* Pegá acá la URL que te da Google Apps Script al hacer "Implementar > Nueva implementación".
@@ -3262,6 +3301,8 @@ function renderTicket(){
   const total = getTicketTotals();
   document.getElementById('ticketSubtotal').textContent = fmt(total.subtotal);
   document.getElementById('ticketTotal').textContent = fmt(total.total);
+  const btnSusp = document.getElementById('btnSuspendSale');
+  if(btnSusp) btnSusp.classList.toggle('empty-cart', !cart.length);
 }
 function getTicketTotals(){
   const subtotal = cart.reduce((a,i)=>a+getLineTotal(i), 0);
@@ -3283,6 +3324,128 @@ document.querySelectorAll('.discount-type-toggle button').forEach(b=>{
   });
 });
 renderTicket();
+
+/* ---- suspender y reanudar ventas en espera (para atender a otro cliente sin perder lo escaneado) ---- */
+const LS_SUSPENDED_KEY = 'caja_suspendedSales';
+let suspendedSales = (()=>{
+  try{
+    const raw = JSON.parse(localStorage.getItem(LS_SUSPENDED_KEY) || '[]');
+    return Array.isArray(raw) ? raw.filter(x => x && Array.isArray(x.items) && x.items.length) : [];
+  }catch(e){ return []; }
+})();
+function saveSuspendedSales(){
+  try{ localStorage.setItem(LS_SUSPENDED_KEY, JSON.stringify(suspendedSales)); }catch(e){}
+}
+function buildSuspendedEntry(){
+  const maxSeq = suspendedSales.reduce((m, s)=>Math.max(m, Number(s.seq)||0), 0);
+  const firstName = cart[0] ? String(cart[0].name || 'Producto') : 'Venta';
+  const extraLines = cart.length - 1;
+  const preview = extraLines > 0 ? (firstName + ' +' + extraLines + ' más') : firstName;
+  const itemCount = cart.reduce((a,i)=>a+(Number(i.qty)||0), 0);
+  return {
+    id: 'susp_' + uid(),
+    seq: maxSeq + 1,
+    time: new Date().toISOString(),
+    items: JSON.parse(JSON.stringify(cart)),
+    discountValue: discountValue || 0,
+    discountType: discountType || 'percent',
+    total: getTicketTotals().total,
+    itemCount: itemCount,
+    preview: preview
+  };
+}
+function syncDiscountInputs(){
+  const inp = document.getElementById('fDiscountValue');
+  if(inp) inp.value = discountValue || 0;
+  document.querySelectorAll('.discount-type-toggle button').forEach(x=>{
+    x.classList.toggle('sel', x.dataset.dtype === discountType);
+  });
+}
+function suspendCurrentSale(){
+  if(!cart.length){ toast('No hay productos cargados para suspender'); return; }
+  const entry = buildSuspendedEntry();
+  suspendedSales.unshift(entry);
+  saveSuspendedSales();
+  cart = [];
+  discountValue = 0;
+  discountType = 'percent';
+  syncDiscountInputs();
+  renderTicket();
+  renderSuspendedBar();
+  if(typeof updateVenderTop === 'function') updateVenderTop();
+  toast('Venta #' + entry.seq + ' en espera (' + fmt(entry.total) + ') · Podés cobrar al siguiente cliente');
+  refocusScanIfSelling();
+}
+function resumeSuspendedSale(id){
+  const idx = suspendedSales.findIndex(x=>x.id===id);
+  if(idx === -1) return;
+  const entry = suspendedSales.splice(idx, 1)[0];
+  let swapped = false;
+  if(cart.length){
+    suspendedSales.unshift(buildSuspendedEntry());
+    swapped = true;
+  }
+  cart = JSON.parse(JSON.stringify(entry.items || []));
+  discountValue = Number(entry.discountValue) || 0;
+  discountType = entry.discountType || 'percent';
+  syncDiscountInputs();
+  saveSuspendedSales();
+  renderTicket();
+  renderSuspendedBar();
+  if(typeof updateVenderTop === 'function') updateVenderTop();
+  toast(swapped ? ('Venta actual puesta en espera · Reanudada #' + entry.seq) : ('Venta #' + entry.seq + ' reanudada'));
+  refocusScanIfSelling();
+}
+function discardSuspendedSale(id){
+  const idx = suspendedSales.findIndex(x=>x.id===id);
+  if(idx === -1) return;
+  const entry = suspendedSales[idx];
+  if(!confirm('¿Descartar la venta en espera #' + entry.seq + ' (' + fmt(entry.total) + ')?')) return;
+  suspendedSales.splice(idx, 1);
+  saveSuspendedSales();
+  renderSuspendedBar();
+  if(typeof updateVenderTop === 'function') updateVenderTop();
+  toast('Venta en espera descartada');
+  refocusScanIfSelling();
+}
+function renderSuspendedBar(){
+  const bar = document.getElementById('suspendedBar');
+  if(!bar) return;
+  if(!suspendedSales.length){
+    bar.classList.remove('show');
+    bar.innerHTML = '';
+    return;
+  }
+  bar.classList.add('show');
+  bar.innerHTML = `
+    <div class="suspended-bar-head">
+      <span>Ventas en espera (${suspendedSales.length})</span>
+      <span style="font-weight:600; opacity:.85;">Tocá Reanudar cuando vuelva el cliente</span>
+    </div>
+    <div class="suspended-list">
+      ${suspendedSales.map(s=>{
+        const hora = s.time ? new Date(s.time).toLocaleTimeString('es-AR', {hour:'2-digit', minute:'2-digit'}) : '';
+        const cnt = Number.isInteger(s.itemCount) ? s.itemCount : (s.items ? s.items.length : 0);
+        return `<div class="suspended-item">
+          <div class="suspended-info">
+            <div class="suspended-title">#${s.seq} · ${escapeHtml(s.preview || 'Venta en espera')}</div>
+            <div class="suspended-meta">${hora} · ${cnt} ít. · <strong>${fmt(s.total)}</strong></div>
+          </div>
+          <div class="suspended-btns">
+            <button type="button" class="btn-resume-sale" data-resume="${s.id}">
+              <svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor"><polygon points="6 4 20 12 6 20 6 4"/></svg>
+              Reanudar
+            </button>
+            <button type="button" class="btn-drop-sale" data-drop="${s.id}" title="Descartar venta en espera">✕</button>
+          </div>
+        </div>`;
+      }).join('')}
+    </div>`;
+  bar.querySelectorAll('[data-resume]').forEach(b=>b.addEventListener('click', ()=>resumeSuspendedSale(b.dataset.resume)));
+  bar.querySelectorAll('[data-drop]').forEach(b=>b.addEventListener('click', ()=>discardSuspendedSale(b.dataset.drop)));
+}
+document.getElementById('btnSuspendSale').addEventListener('click', suspendCurrentSale);
+renderSuspendedBar();
 
 /* ---- chips de categoría (estilo "departamentos") ---- */
 let activeCategory = null;
@@ -5980,6 +6143,14 @@ document.addEventListener('keydown', (e)=>{
     if(document.querySelector('.modal-backdrop.active')) return;
     if(document.getElementById('screen-vender').classList.contains('active')){
       document.getElementById('btnCheckout').click();
+    }
+  } else if(e.key==='F6'){
+    e.preventDefault();
+    if(document.querySelector('.modal-backdrop.active')) return;
+    if(document.getElementById('screen-vender').classList.contains('active')){
+      if(cart.length) suspendCurrentSale();
+      else if(suspendedSales.length) resumeSuspendedSale(suspendedSales[0].id);
+      else toast('No hay ventas cargadas ni en espera');
     }
   } else if(e.key==='Enter' && !e.repeat){
     const openModals = document.querySelectorAll('.modal-backdrop.active');
