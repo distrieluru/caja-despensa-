@@ -1458,12 +1458,19 @@ function obtenerPagosMP_() {
   // Unificar y quitar duplicados (ej: mismo cobro visto por API y por celular)
   const unificados = deduplicarPagosMP_(lista).slice(0, 35);
 
+  let ultimaNotif = null;
+  try {
+    const rawNotif = props.getProperty('MP_ULTIMA_NOTIF_RAW');
+    if (rawNotif) ultimaNotif = JSON.parse(rawNotif);
+  } catch (e) {}
+
   return {
     ok: true,
     config: {
       apiActiva: Boolean(mpToken),
       gmailActivo: leerGmail,
-      apiError: apiError
+      apiError: apiError,
+      ultimaNotif: ultimaNotif
     },
     pagos: unificados,
     ahora: new Date().toISOString()
@@ -1595,6 +1602,14 @@ function registrarNotificacionMP_(data) {
   }
 
   if (!parsed || !parsed.esIngreso || !(parsed.monto > 0)) {
+    guardarUltimaNotifMP_({
+      fecha: new Date().toISOString(),
+      app: app,
+      titulo: titulo.slice(0, 90),
+      texto: texto.slice(0, 140),
+      aceptada: false,
+      motivo: 'Ignorada (sin monto o frase de ingreso)'
+    });
     return {
       ok: true,
       ignorado: true,
@@ -1624,7 +1639,22 @@ function registrarNotificacionMP_(data) {
   };
 
   guardarIngresoMPEnHoja_(ingreso);
+  guardarUltimaNotifMP_({
+    fecha: ingreso.fecha,
+    app: app,
+    titulo: titulo.slice(0, 90),
+    texto: texto.slice(0, 140),
+    aceptada: true,
+    monto: ingreso.monto,
+    motivo: 'Registrada (' + ingreso.medio + ')'
+  });
   return { ok: true, ingreso: ingreso };
+}
+
+function guardarUltimaNotifMP_(info) {
+  try {
+    PropertiesService.getScriptProperties().setProperty('MP_ULTIMA_NOTIF_RAW', JSON.stringify(info));
+  } catch (e) {}
 }
 
 function escanearMailsMP_() {
@@ -1683,7 +1713,7 @@ function parsearNotificacionMP_(titulo, texto, app) {
     'rechazad', 'cancelad', 'devolvi', 'reembols', 'código de seguridad',
     'codigo de seguridad', 'iniciaste sesión', 'iniciaste sesion',
     'vencimiento de', 'cuota', 'promoción', 'promocion', 'cashback',
-    'rendimientos', 'generaste', 'te prestamos', 'cuenta remunerada',
+    'rendimientos', 'generaste', 'te prestamos',
     'frasco', 'resumen', 'débito automático', 'debito automatico',
     'préstamo', 'prestamo', 'ganaste', 'intereses', 'plazo fijo'
   ];
@@ -1697,6 +1727,7 @@ function parsearNotificacionMP_(titulo, texto, app) {
   const positivos = [
     'recibiste', 'te transfirieron', 'te transfirió', 'te transfirio',
     'te pagaron', 'te pagó', 'te pago', 'te enviaron', 'te envió', 'te envio',
+    'te llegó', 'te llego', 'llegó una transferencia', 'llego una transferencia',
     'ingresó dinero', 'ingreso dinero', 'ingresaron', 'ingresó $', 'ingreso $',
     'acreditó', 'acredito', 'te acreditaron', 'se acreditaron', 'acreditación', 'acreditacion',
     'cobro aprobado', 'pago recibido', 'transferencia recibida', 'dinero recibido',
@@ -1744,17 +1775,23 @@ function extraerMontoARS_(texto) {
 
 function extraerPagadorMP_(texto) {
   const s = String(texto || '').replace(/\s+/g, ' ').trim();
-  // Ej: "Recibiste $5.450 de Juan Carlos López", "Juan Gómez te transfirió $3.000"
-  let m = s.match(/\bde\s+([A-ZÁÉÍÓÚÑa-záéíóúñ][A-ZÁÉÍÓÚÑa-záéíóúñ\s\.]{1,42}?)(?:\s+(?:con|por|en|el|a\s+tu|vía|via|\$|ARS)\b|[\.,!¡]|$)/);
+  // 1) Ej Naranja X: "Recibiste $ 1.400 😊 Gomez Fernandez Leandr te envió dinero."
+  const sinApp = s.replace(/^(?:mercado\s+pago|naranja\s*x?)\s*[:·\-–]?\s*/i, '');
+  let m = sinApp.match(/([A-ZÁÉÍÓÚÑa-záéíóúñ][A-ZÁÉÍÓÚÑa-záéíóúñ\s]{1,42}?)\s+te\s+(?:transfirió|transfirio|pagó|pago|envió|envio)/i);
+  if (m && m[1]) {
+    const cand = m[1].replace(/^recibiste\s*/i, '').trim();
+    if (cand && !/^(dinero|pago|transferencia|mercado\s+pago|naranja\s*x?)$/i.test(cand)) {
+      return cand;
+    }
+  }
+  // 2) Ej Mercado Pago: "Recibiste $ 3.100 De Lucia Crespo desde Mercado Pago"
+  m = s.match(/\bde\s+([A-ZÁÉÍÓÚÑa-záéíóúñ][A-ZÁÉÍÓÚÑa-záéíóúñ\s\.]{1,42}?)(?:\s+(?:desde|con|por|en|el|a\s+tu|vía|via|\$|ARS)\b|[\.,!¡]|$)/i);
   if (m && m[1]) {
     const cand = m[1].trim();
     if (!/^(dinero|pago|transferencia|mercado\s+pago|naranja\s*x?|tu\s+cuenta(?:\s+naranja\s*x?)?)$/i.test(cand)) {
       return cand;
     }
   }
-  const sinApp = s.replace(/^(?:mercado\s+pago|naranja\s*x?)\s*[:·\-–]?\s*/i, '');
-  m = sinApp.match(/([A-ZÁÉÍÓÚÑa-záéíóúñ][A-ZÁÉÍÓÚÑa-záéíóúñ\s]{1,38}?)\s+te\s+(?:transfirió|transfirio|pagó|pago|envió|envio)/i);
-  if (m && m[1]) return m[1].trim();
   return '';
 }
 
@@ -1770,7 +1807,9 @@ function detectarMedioTextoMP_(texto, app) {
   if (low.indexOf('débito') !== -1 || low.indexOf('debito') !== -1) return 'Tarjeta débito' + sufijoApp;
   if (low.indexOf('crédito') !== -1 || low.indexOf('credito') !== -1) return 'Tarjeta crédito' + sufijoApp;
   if (low.indexOf('tarjeta') !== -1) return 'Tarjeta' + sufijoApp;
-  if (low.indexOf('transfer') !== -1 || low.indexOf('transfir') !== -1 || low.indexOf('cvu') !== -1 || low.indexOf('alias') !== -1) return 'Transferencia' + sufijoApp;
+  if (low.indexOf('transfer') !== -1 || low.indexOf('transfir') !== -1 || low.indexOf('te envió') !== -1 || low.indexOf('te envio') !== -1 || low.indexOf('cvu') !== -1 || low.indexOf('alias') !== -1) {
+    return 'Transferencia' + sufijoApp;
+  }
   return appStr && appLow.indexOf('gmail') === -1 ? appStr : 'Mercado Pago';
 }
 

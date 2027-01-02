@@ -9814,6 +9814,12 @@ function renderMpAvisosScreen(){
     bList.push('<span class="sh-chip new">✓ Celular Android (MP / Naranja X)</span>');
     bList.push('<span class="sh-chip ' + (_mpConfig.gmailActivo ? 'new' : '') + '">' + (_mpConfig.gmailActivo ? '✓ Mails MP / Naranja X (Gmail)' : '○ Gmail: opcional') + '</span>');
     if(_mpConfig.apiError) bList.push('<span class="sh-chip warn">⚠️ ' + escapeHtml(_mpConfig.apiError) + '</span>');
+    if(_mpConfig.ultimaNotif){
+      const u = _mpConfig.ultimaNotif;
+      const uHora = u.fecha ? new Date(u.fecha).toLocaleTimeString('es-AR', {hour:'2-digit', minute:'2-digit'}) : '';
+      const rawTxt = [u.app ? '[' + u.app + ']' : '', u.titulo || '', u.texto || ''].filter(Boolean).join(' ').slice(0, 110);
+      bList.push('<span class="sh-chip ' + (u.aceptada ? 'new' : 'warn') + '" style="white-space:normal;">Última notif. celu (' + escapeHtml(uHora) + '): ' + escapeHtml(rawTxt) + ' → ' + escapeHtml(u.motivo || '') + '</span>');
+    }
     badges.innerHTML = bList.join('');
   }
 
