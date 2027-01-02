@@ -2303,8 +2303,26 @@
     </div>
 
     <div id="cuentaFields" style="display:none;">
-      <div class="field"><label class="field-label">Cliente</label><select id="fCheckoutCliente"></select></div>
-      <p style="font-size:12px; color:var(--ink-soft); margin:-6px 0 0;">El total (o la parte que falta cubrir) se suma a la deuda del cliente. Cargalo primero en "Clientes" si todavía no existe.</p>
+      <div class="field">
+        <div class="row" style="justify-content:space-between; align-items:center; margin-bottom:4px;">
+          <label class="field-label" style="margin:0;">Cliente</label>
+          <button type="button" class="btn btn-outline btn-sm" id="btnCheckoutNewCliente" style="width:auto; padding:5px 10px; font-size:12px;">+ Nuevo cliente</button>
+        </div>
+        <select id="fCheckoutCliente"></select>
+      </div>
+      <div id="quickClienteBox" class="card" style="display:none; padding:12px; margin:0 0 12px; background:var(--paper-dim); box-shadow:none;">
+        <div style="font-weight:700; font-size:13px; margin-bottom:8px;">Agregar cliente para fiado</div>
+        <div class="field" style="margin-bottom:8px;"><input type="text" id="fQuickClienteName" placeholder="Nombre del cliente (Ej: Juan Pérez)"></div>
+        <div class="row" style="margin-bottom:8px;">
+          <div class="grow"><input type="text" id="fQuickClientePhone" placeholder="Teléfono (opcional)"></div>
+          <div class="grow"><input type="number" id="fQuickClienteLimit" placeholder="Límite $ (opc.)" inputmode="decimal"></div>
+        </div>
+        <div class="row">
+          <button type="button" class="btn btn-accent btn-sm grow" id="btnQuickSaveCliente">Guardar y elegir</button>
+          <button type="button" class="btn btn-outline btn-sm" id="btnQuickCancelCliente" style="width:auto;">Cancelar</button>
+        </div>
+      </div>
+      <p style="font-size:12px; color:var(--ink-soft); margin:-4px 0 0;">El total (o la parte que falta cubrir) se suma a la deuda del cliente elegido.</p>
     </div>
     <button class="btn btn-good" id="btnConfirmSale" style="margin-top:16px;">Confirmar venta (Enter)</button>
   </div>
@@ -3499,17 +3517,65 @@ document.getElementById('btnCheckout').addEventListener('click', ()=>{
   document.getElementById('efectivoFields').style.display='block';
   document.getElementById('mpFields').style.display='none';
   document.getElementById('cuentaFields').style.display='none';
-  const sel = document.getElementById('fCheckoutCliente');
-  const activeCustomers = customers.filter(c=>!c.deleted);
-  sel.innerHTML = activeCustomers.length
-    ? activeCustomers.map(c=>`<option value="${c.id}">${escapeHtml(c.name)} (debe ${fmt(c.balance||0)})</option>`).join('')
-    : '<option value="">No hay clientes cargados</option>';
+  const quickBox = document.getElementById('quickClienteBox');
+  if(quickBox) quickBox.style.display='none';
+  renderCheckoutClientesSelect();
   updatePagoRepartidoFalta();
   openModal('modalCheckout');
   if(typeof updateCheckoutMpVerifier === 'function') updateCheckoutMpVerifier();
   if(document.documentElement.classList.contains('desktop-mode')){
     setTimeout(()=>{ const inp = document.getElementById('fCashReceived'); if(inp) inp.focus(); }, 60);
   }
+});
+function renderCheckoutClientesSelect(selectId){
+  const sel = document.getElementById('fCheckoutCliente');
+  if(!sel) return;
+  const activeCustomers = customers.filter(c=>!c.deleted).sort((a,b)=>String(a.name||'').localeCompare(String(b.name||'')));
+  sel.innerHTML = activeCustomers.length
+    ? activeCustomers.map(c=>`<option value="${c.id}">${escapeHtml(c.name)} (debe ${fmt(c.balance||0)})</option>`).join('')
+    : '<option value="">No hay clientes cargados</option>';
+  if(selectId && activeCustomers.some(c=>c.id===selectId)){
+    sel.value = selectId;
+  }
+}
+document.getElementById('btnCheckoutNewCliente').addEventListener('click', ()=>{
+  const box = document.getElementById('quickClienteBox');
+  const open = box.style.display === 'none';
+  box.style.display = open ? 'block' : 'none';
+  if(open){
+    document.getElementById('fQuickClienteName').value = '';
+    document.getElementById('fQuickClientePhone').value = '';
+    document.getElementById('fQuickClienteLimit').value = '';
+    setTimeout(()=>document.getElementById('fQuickClienteName').focus(), 40);
+  }
+});
+document.getElementById('btnQuickCancelCliente').addEventListener('click', ()=>{
+  document.getElementById('quickClienteBox').style.display = 'none';
+});
+document.getElementById('btnQuickSaveCliente').addEventListener('click', ()=>{
+  const name = document.getElementById('fQuickClienteName').value.trim();
+  if(!name){ toast('Ponele un nombre al cliente'); document.getElementById('fQuickClienteName').focus(); return; }
+  const existing = customers.find(c=>!c.deleted && String(c.name||'').trim().toLowerCase()===name.toLowerCase());
+  if(existing){
+    renderCheckoutClientesSelect(existing.id);
+    document.getElementById('quickClienteBox').style.display = 'none';
+    toast('Ese cliente ya existe · seleccionado');
+    return;
+  }
+  const nuevo = {
+    id: uid(),
+    name,
+    phone: document.getElementById('fQuickClientePhone').value.trim(),
+    limit: parseFloat(document.getElementById('fQuickClienteLimit').value) || 0,
+    balance: 0,
+    updatedAt: new Date().toISOString()
+  };
+  customers.push(nuevo);
+  save();
+  if(typeof renderClientesList === 'function') renderClientesList();
+  renderCheckoutClientesSelect(nuevo.id);
+  document.getElementById('quickClienteBox').style.display = 'none';
+  toast('Cliente "' + name + '" agregado y seleccionado');
 });
 document.getElementById('fPagoRepartido').addEventListener('change', ()=>{
   const on = document.getElementById('fPagoRepartido').checked;
@@ -6159,7 +6225,13 @@ document.addEventListener('keydown', (e)=>{
     const a = document.activeElement;
     if(a && (a.tagName==='TEXTAREA' || a.hasAttribute('data-close'))) return;
     if(top.id==='modalCheckout'){
-      if(a && (a.id==='btnShowQRCheckout' || a.id==='btnMpVerifNow')) return;
+      if(a && (a.id==='btnShowQRCheckout' || a.id==='btnMpVerifNow' || a.id==='btnCheckoutNewCliente' || a.id==='btnQuickCancelCliente')) return;
+      const quickBox = document.getElementById('quickClienteBox');
+      if(quickBox && quickBox.style.display !== 'none'){
+        e.preventDefault();
+        document.getElementById('btnQuickSaveCliente').click();
+        return;
+      }
       e.preventDefault();
       const btn = document.getElementById('btnConfirmSale');
       if(btn && !btn.disabled) btn.click();
