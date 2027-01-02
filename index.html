@@ -724,20 +724,24 @@
   .sh-steps{font-size:12.5px; color:var(--ink-soft); line-height:1.5; margin:8px 0 0; padding-left:18px;}
   .sh-steps li{margin-bottom:5px;}
 
-  /* ---- avisos en vivo de Mercado Pago ---- */
+  /* ---- avisos en vivo de Mercado Pago (azul) y Naranja X (naranja) ---- */
   #mpLiveBanner{
     position:fixed; top:14px; left:50%; transform:translateX(-50%) translateY(-140%);
     z-index:9999; width:min(94vw, 460px);
-    background:#0F5132; color:#FFFFFF; border:2px solid #4ADE80;
-    border-radius:16px; padding:14px 16px; box-shadow:0 14px 36px rgba(0,0,0,0.35);
+    background:linear-gradient(135deg,#005CB9,#0082F0); color:#FFFFFF; border:2px solid #7DD3FC;
+    border-radius:16px; padding:14px 16px; box-shadow:0 14px 36px rgba(0,0,0,0.38);
     transition:transform .28s cubic-bezier(.2,.8,.2,1), opacity .25s; opacity:0; pointer-events:none;
   }
+  #mpLiveBanner.theme-mp{background:linear-gradient(135deg,#005CB9,#0082F0); border-color:#7DD3FC;}
+  #mpLiveBanner.theme-nx{background:linear-gradient(135deg,#C2410C,#F97316); border-color:#FED7AA;}
   #mpLiveBanner.show{transform:translateX(-50%) translateY(0); opacity:1; pointer-events:auto;}
-  .mp-banner-top{display:flex; align-items:center; justify-content:space-between; gap:8px; font-size:11.5px; font-weight:700; letter-spacing:.5px; text-transform:uppercase; color:#BBF7D0;}
+  .mp-banner-top{display:flex; align-items:center; justify-content:space-between; gap:8px; font-size:11.5px; font-weight:700; letter-spacing:.5px; text-transform:uppercase; color:#BAE6FD;}
+  #mpLiveBanner.theme-nx .mp-banner-top{color:#FFEDD5;}
   .mp-banner-amount{font-family:'IBM Plex Mono',monospace; font-size:28px; font-weight:700; margin:4px 0 2px; color:#FFFFFF;}
-  .mp-banner-meta{font-size:13px; color:#DCFCE7; line-height:1.35;}
+  .mp-banner-meta{font-size:13px; color:#E0F2FE; line-height:1.35;}
+  #mpLiveBanner.theme-nx .mp-banner-meta{color:#FFF7ED;}
   .mp-banner-actions{display:flex; gap:8px; margin-top:10px;}
-  .mp-banner-actions button{flex:1; padding:7px 10px; border-radius:8px; border:1px solid rgba(255,255,255,0.35); background:rgba(255,255,255,0.14); color:#fff; font-weight:700; font-size:12px;}
+  .mp-banner-actions button{flex:1; padding:7px 10px; border-radius:8px; border:1px solid rgba(255,255,255,0.38); background:rgba(255,255,255,0.16); color:#fff; font-weight:700; font-size:12px;}
   .mp-verifier{border-radius:12px; padding:11px 12px; margin-bottom:14px; font-size:12.5px; border:1.5px solid var(--line); background:var(--paper);}
   .mp-verifier.ok{background:var(--good-bg); border-color:var(--good); color:#14532D;}
   .mp-verifier.wait{background:#FEF3C7; border-color:#D97706; color:#78350F;}
@@ -749,6 +753,10 @@
   .mp-pay-amt{font-family:'IBM Plex Mono',monospace; font-weight:700; font-size:16px; color:var(--good);}
   .mp-tag{display:inline-block; font-size:10.5px; padding:2px 6px; border-radius:5px; background:var(--paper-dim); color:var(--ink-soft); font-weight:600; margin-right:4px;}
   .mp-tag.used{background:var(--good-bg); color:var(--good);}
+  .mp-tag.mp{background:#E0F2FE; color:#0369A1;}
+  .mp-tag.nx{background:#FFEDD5; color:#C2410C;}
+  html.dark-mode .mp-tag.mp{background:rgba(14,165,233,0.2); color:#7DD3FC;}
+  html.dark-mode .mp-tag.nx{background:rgba(249,115,22,0.22); color:#FDBA74;}
 
   /* =====================================================================
      TEMA MINIMERCADO M y M · NARANJA & NEGRO (UX/UI NIELSEN POS)
@@ -968,15 +976,15 @@
 </style>
 </head>
 <body>
-<div id="mpLiveBanner" role="status" aria-live="assertive">
+<div id="mpLiveBanner" class="theme-mp" role="status" aria-live="assertive">
   <div class="mp-banner-top">
-    <span>✅ Ingresó dinero real</span>
+    <span id="mpBannerTitle">✓ Ingresó en Mercado Pago</span>
     <span id="mpBannerTime"></span>
   </div>
   <div class="mp-banner-amount" id="mpBannerAmount">$0</div>
   <div class="mp-banner-meta" id="mpBannerMeta"></div>
   <div class="mp-banner-actions">
-    <button type="button" id="btnMpBannerVer">Ver ingresos MP</button>
+    <button type="button" id="btnMpBannerVer">Ver ingresos</button>
     <button type="button" id="btnMpBannerClose">Cerrar ✕</button>
   </div>
 </div>
@@ -1139,7 +1147,7 @@
         <div class="kpi-grid">
           <div class="kpi"><div class="lbl">Efectivo</div><div class="val" id="kpiEfectivo">$0</div></div>
           <div class="kpi"><div class="lbl">MP / Transf.</div><div class="val" id="kpiMP">$0</div></div>
-          <div class="kpi"><div class="lbl">Tarjeta</div><div class="val" id="kpiTarjeta">$0</div></div>
+          <div class="kpi"><div class="lbl">Naranja X</div><div class="val" id="kpiTarjeta">$0</div></div>
           <div class="kpi"><div class="lbl">Total vendido</div><div class="val" id="kpiTotal">$0</div></div>
         </div>
         <div class="card">
@@ -1211,6 +1219,7 @@
         <div id="anuladasEmpty" class="empty-state" style="display:none;"><p>✅ No hay ventas anuladas en este período.</p></div>
       </div>
       <button class="btn btn-outline" id="btnAnuExportar" style="margin-top:12px;">📄 Bajar la lista en Excel</button>
+      <button class="btn btn-warn" id="btnAnuBorrarTodas" style="margin-top:8px;">🗑️ Borrar todas las anuladas mostradas</button>
     </section>
 
     <!-- ===== ALERTAS ===== -->
@@ -1639,7 +1648,7 @@
           <div class="val" id="ventasKpiEf">$0</div>
         </div>
         <div class="kpi">
-          <div class="lbl" id="ventasKpiMpLbl">MP / Tarjeta hoy</div>
+          <div class="lbl" id="ventasKpiMpLbl">MP / Naranja X hoy</div>
           <div class="val" id="ventasKpiMp">$0</div>
           <div class="sub" id="ventasKpiMpSub"></div>
         </div>
@@ -1923,7 +1932,7 @@
         <div class="toggle-row" style="padding:10px 0 8px; border-top:1px solid var(--line);">
           <div>
             <div class="lbl" style="font-size:13.5px;">Activar avisos automáticos en caja</div>
-            <div class="sub">Revisa ingresos cada 10 seg (y cada 4 seg al cobrar por MP/Tarjeta).</div>
+            <div class="sub">Revisa ingresos cada 10 seg (y cada 4 seg al cobrar por MP / Naranja X).</div>
           </div>
           <label class="switch"><input type="checkbox" id="fMpEnabled" checked><span class="track"></span></label>
         </div>
@@ -2268,7 +2277,7 @@
       <div class="method-choice">
         <button data-method="efectivo" class="sel">💵<span>Efectivo</span></button>
         <button data-method="mp">📲<span>MP/Transf.</span></button>
-        <button data-method="tarjeta">💳<span>Tarjeta</span></button>
+        <button data-method="tarjeta"><span style="color:#F97316; font-weight:900; font-size:15px; line-height:1;">NX</span><span>Naranja X</span></button>
         <button data-method="cuenta">📒<span>Fiado</span></button>
       </div>
       <div id="efectivoFields">
@@ -2286,7 +2295,7 @@
       <div class="row">
         <div class="field grow"><label class="field-label">💵 Efectivo</label><input type="number" id="fPagoRepEfectivo" placeholder="0" inputmode="decimal"></div>
         <div class="field grow"><label class="field-label">📲 MP/Transf.</label><input type="number" id="fPagoRepMp" placeholder="0" inputmode="decimal"></div>
-        <div class="field grow"><label class="field-label">💳 Tarjeta</label><input type="number" id="fPagoRepTarjeta" placeholder="0" inputmode="decimal"></div>
+        <div class="field grow"><label class="field-label">Naranja X</label><input type="number" id="fPagoRepTarjeta" placeholder="0" inputmode="decimal"></div>
       </div>
       <div class="card" style="padding:10px 14px; background:var(--paper-dim); box-shadow:none; margin-bottom:14px;">
         <div class="row" style="justify-content:space-between;"><span style="font-size:12.5px; color:var(--ink-soft);">Falta cubrir (queda como fiado)</span><span class="mono" id="pagoRepFalta" style="font-weight:700;">$0</span></div>
@@ -2357,7 +2366,7 @@
     <p class="lookup-status" style="margin:-4px 0 12px;">Ingresá cuánto hay al empezar el turno en cada medio (transferencia y tarjeta normalmente arrancan en $0).</p>
     <div class="field"><label class="field-label">💵 Efectivo</label><input type="number" id="fOpeningEfectivo" placeholder="0" inputmode="decimal"></div>
     <div class="field"><label class="field-label">📲 Transferencia / MP</label><input type="number" id="fOpeningMP" placeholder="0" inputmode="decimal"></div>
-    <div class="field"><label class="field-label">💳 Tarjeta</label><input type="number" id="fOpeningTarjeta" placeholder="0" inputmode="decimal"></div>
+    <div class="field"><label class="field-label">Naranja X</label><input type="number" id="fOpeningTarjeta" placeholder="0" inputmode="decimal"></div>
     <button class="btn btn-good" id="btnConfirmAbrirCaja">Abrir caja</button>
   </div>
 </div>
@@ -2389,7 +2398,7 @@
     <div class="pago-method-choice" id="cajaPagoMethodChoice">
       <button data-method="efectivo" class="sel">💵<span>Efectivo</span></button>
       <button data-method="mp">📲<span>MP/Transf.</span></button>
-      <button data-method="tarjeta">💳<span>Tarjeta</span></button>
+      <button data-method="tarjeta"><span style="color:#F97316; font-weight:900; font-size:15px; line-height:1;">NX</span><span>Naranja X</span></button>
     </div>
     <div class="field"><label class="field-label">Nota (opcional)</label><input type="text" id="fPagoNota" placeholder="Ej: factura N° 0001-00023456"></div>
     <button class="btn btn-warn" id="btnConfirmPagoProveedor" style="margin-top:6px;">Registrar pago</button>
@@ -2409,7 +2418,7 @@
     <div class="pago-method-choice" id="retiroMethodChoice">
       <button data-method="efectivo" class="sel">💵<span>Efectivo</span></button>
       <button data-method="mp">📲<span>MP/Transf.</span></button>
-      <button data-method="tarjeta">💳<span>Tarjeta</span></button>
+      <button data-method="tarjeta"><span style="color:#F97316; font-weight:900; font-size:15px; line-height:1;">NX</span><span>Naranja X</span></button>
     </div>
     <label class="field-label">Motivo</label>
     <div class="category-chips" id="retiroMotivos" style="margin-bottom:10px;"></div>
@@ -2447,7 +2456,7 @@
       <div class="pago-method-choice" id="clientePagoMethodChoice">
         <button data-method="efectivo" class="sel">💵<span>Efectivo</span></button>
         <button data-method="mp">📲<span>MP/Transf.</span></button>
-        <button data-method="tarjeta">💳<span>Tarjeta</span></button>
+        <button data-method="tarjeta"><span style="color:#F97316; font-weight:900; font-size:15px; line-height:1;">NX</span><span>Naranja X</span></button>
       </div>
       <p style="font-size:11.5px; color:var(--ink-soft); margin:-8px 0 12px;">Si la caja está abierta, se suma al método elegido para que el cierre te dé bien.</p>
       <button class="btn btn-good" id="btnRegistrarPago">Registrar pago</button>
@@ -2472,7 +2481,7 @@
       <div class="pago-method-choice" id="proveedorPagoMethodChoice">
         <button data-method="efectivo" class="sel">💵<span>Efectivo</span></button>
         <button data-method="mp">📲<span>MP/Transf.</span></button>
-        <button data-method="tarjeta">💳<span>Tarjeta</span></button>
+        <button data-method="tarjeta"><span style="color:#F97316; font-weight:900; font-size:15px; line-height:1;">NX</span><span>Naranja X</span></button>
       </div>
       <div class="field"><label class="field-label">Registrar pago</label><input type="number" id="fProveedorPago" placeholder="0" inputmode="decimal"></div>
       <p style="font-size:11.5px; color:var(--ink-soft); margin:-8px 0 10px;">Si la caja está abierta, se descuenta del método elegido para que el cierre te dé bien.</p>
@@ -2514,7 +2523,7 @@
     <div class="row">
       <div class="field grow"><label class="field-label">💵 Efectivo</label><input type="number" id="fCompraPagoEfectivo" placeholder="0" inputmode="decimal"></div>
       <div class="field grow"><label class="field-label">📲 MP/Transf.</label><input type="number" id="fCompraPagoMp" placeholder="0" inputmode="decimal"></div>
-      <div class="field grow"><label class="field-label">💳 Tarjeta</label><input type="number" id="fCompraPagoTarjeta" placeholder="0" inputmode="decimal"></div>
+      <div class="field grow"><label class="field-label">Naranja X</label><input type="number" id="fCompraPagoTarjeta" placeholder="0" inputmode="decimal"></div>
     </div>
     <div class="card" style="padding:10px 14px; background:var(--paper-dim); box-shadow:none; margin-bottom:14px;">
       <div class="row" style="justify-content:space-between;"><span style="font-size:12.5px; color:var(--ink-soft);">Queda a cuenta (fiado con el proveedor)</span><span class="mono" id="compraDeuda" style="font-weight:700;">$0</span></div>
@@ -2616,6 +2625,7 @@
     </div>
     <button class="btn btn-warn" id="btnConfirmDevolucion" style="margin-top:14px;">Devolver ítems seleccionados</button>
     <button class="btn btn-outline" id="btnAnularVenta" style="margin-top:10px;">Anular venta completa</button>
+    <button class="btn btn-warn" id="btnDeleteVoidedSale" style="margin-top:10px; display:none;">🗑️ Borrar esta venta anulada</button>
   </div>
 </div>
 
@@ -3702,7 +3712,7 @@ function showReceipt(sale){
     lines.push(`${sale.discountAmount>0?'Descuento':'Recargo'}: ${fmt(Math.abs(sale.discountAmount))}`);
   }
   lines.push(`TOTAL: ${fmt(sale.total)}`);
-  const methodLabelMap = {efectivo:'Efectivo', mp:'MP / Transferencia', tarjeta:'Tarjeta', cuenta:'Fiado / Cuenta corriente'};
+  const methodLabelMap = {efectivo:'Efectivo', mp:'MP / Transferencia', tarjeta:'Naranja X', cuenta:'Fiado / Cuenta corriente'};
   if(sale.payments && sale.payments.length>1){
     lines.push('Pago repartido:');
     sale.payments.forEach(p=> lines.push(`  ${methodLabelMap[p.method]||p.method}: ${fmt(p.amount)}`));
@@ -5071,7 +5081,7 @@ document.getElementById('btnCrSaltar').addEventListener('click', ()=>{
 const PAYMENT_METHODS = [
   {key:'efectivo', label:'💵 Efectivo'},
   {key:'mp', label:'📲 Transferencia / MP'},
-  {key:'tarjeta', label:'💳 Tarjeta'}
+  {key:'tarjeta', label:'Naranja X'}
 ];
 function getSessionOpening(s){ return s.opening || {efectivo:s.openingAmount||0, mp:0, tarjeta:0}; }
 function getSessionClosing(s){ return s.closing || {efectivo:s.closingAmount||0, mp:0, tarjeta:0}; }
@@ -5119,7 +5129,7 @@ function renderPagosProveedores(){
   if(!box) return;
   const list = s ? payments.filter(x=>x.sessionId===s.id && !x.voided && !esRetiro(x)).sort((a,b)=>new Date(b.date)-new Date(a.date)) : [];
   document.getElementById('pagosProveedorEmpty').style.display = list.length? 'none':'block';
-  const metodoLabel = {efectivo:'💵 Efectivo', mp:'📲 MP/Transf.', tarjeta:'💳 Tarjeta'};
+  const metodoLabel = {efectivo:'💵 Efectivo', mp:'📲 MP/Transf.', tarjeta:'Naranja X'};
   box.innerHTML = list.map(p=>`
     <div class="prod-row" data-id="${p.id}">
       <div class="info"><div class="n">${escapeHtml(p.supplier)}</div><div class="m">${metodoLabel[p.method]||p.method}${p.note?' · '+escapeHtml(p.note):''} · ${new Date(p.date).toLocaleTimeString('es-AR',{hour:'2-digit',minute:'2-digit'})}</div></div>
@@ -5148,7 +5158,7 @@ function renderRetiros(){
   if(!box) return;
   const list = s ? payments.filter(x=>x.sessionId===s.id && !x.voided && esRetiro(x)).sort((a,b)=>new Date(b.date)-new Date(a.date)) : [];
   document.getElementById('retirosEmpty').style.display = list.length? 'none':'block';
-  const metodoLabel = {efectivo:'💵 Efectivo', mp:'📲 MP/Transf.', tarjeta:'💳 Tarjeta'};
+  const metodoLabel = {efectivo:'💵 Efectivo', mp:'📲 MP/Transf.', tarjeta:'Naranja X'};
   box.innerHTML = list.map(r=>`
     <div class="prod-row" data-id="${r.id}">
       <div class="info">
@@ -5186,7 +5196,7 @@ function renderCaja(){
     document.getElementById('kpiTarjeta').textContent = fmt(byMethod.tarjeta);
     document.getElementById('kpiTotal').textContent = fmt(byMethod.efectivo+byMethod.mp+byMethod.tarjeta);
     const opening = getSessionOpening(s);
-    document.getElementById('cajaAperturaInfo').textContent = new Date(s.openedAt).toLocaleString('es-AR') + ' · Efvo '+fmt(opening.efectivo)+' · MP '+fmt(opening.mp)+' · Tarj '+fmt(opening.tarjeta);
+    document.getElementById('cajaAperturaInfo').textContent = new Date(s.openedAt).toLocaleString('es-AR') + ' · Efvo '+fmt(opening.efectivo)+' · MP '+fmt(opening.mp)+' · NX '+fmt(opening.tarjeta);
     document.getElementById('cajaCantVentas').textContent = sSales.length + (byMethod.cuenta? ' ('+fmt(byMethod.cuenta)+' fiado, no cuenta como efectivo en caja)':'');
   }
   renderPagosProveedores();
@@ -5566,7 +5576,7 @@ function renderAnuladas(){
     const efectivo = (s.payments && s.payments.length ? s.payments : [{method:s.paymentMethod, amount:s.total}])
       .filter(x=>x.method==='efectivo').reduce((a,x)=>a+x.amount,0);
     return '<div class="session-history-item">'
-      + '<div class="top"><span>' + cuando.toLocaleString('es-AR') + '</span><span style="color:var(--warn);">' + fmt(s.total||0) + '</span></div>'
+      + '<div class="top"><span>' + cuando.toLocaleString('es-AR') + '</span><span style="display:inline-flex; align-items:center; gap:8px;"><span style="color:var(--warn);">' + fmt(s.total||0) + '</span><button type="button" class="btn btn-warn btn-sm" data-del-anu="' + s.id + '" style="padding:3px 8px; font-size:11px; width:auto;">Borrar</button></span></div>'
       + '<div class="sub"><b>Anuló: ' + escapeHtml(s.voidedBy||'(sin nombre)') + '</b>'
       + (s.cashierName ? ' · vendió: ' + escapeHtml(s.cashierName) : '')
       + (d ? ' · ' + d + ' de hecha la venta' : '')
@@ -5576,6 +5586,19 @@ function renderAnuladas(){
       + (items ? '<div class="sub" style="opacity:.75;">' + escapeHtml(items) + '</div>' : '')
       + '</div>';
   }).join('');
+  box.querySelectorAll('[data-del-anu]').forEach(btn=>{
+    btn.addEventListener('click', ()=>{
+      if(users.length && currentUser && currentUser.role!=='admin'){ toast('Solo un administrador puede borrar ventas anuladas'); return; }
+      const s = sales.find(x=>x.id===btn.dataset.delAnu);
+      if(!s) return;
+      if(!confirm('¿Borrar esta venta anulada (' + fmt(s.total||0) + ') de la lista?')) return;
+      softDelete(sales, s.id);
+      save();
+      renderAnuladas();
+      renderVentasList();
+      toast('Venta anulada borrada');
+    });
+  });
 }
 ['fAnuDesde','fAnuHasta','fAnuQuien'].forEach(id=>{
   const el = document.getElementById(id);
@@ -5590,6 +5613,17 @@ function setRangoAnu(desde, hasta){
 document.getElementById('btnAnuHoy').addEventListener('click', ()=>{ const hoy=new Date(); setRangoAnu(hoy,hoy); });
 document.getElementById('btnAnu7').addEventListener('click', ()=>{ const h=new Date(), d=new Date(); d.setDate(d.getDate()-6); setRangoAnu(d,h); });
 document.getElementById('btnAnuTodo').addEventListener('click', ()=>{ setRangoAnu(null,null); });
+document.getElementById('btnAnuBorrarTodas').addEventListener('click', ()=>{
+  if(users.length && currentUser && currentUser.role!=='admin'){ toast('Solo un administrador puede borrar ventas anuladas'); return; }
+  const list = anuladasFiltradas();
+  if(!list.length){ toast('No hay ventas anuladas para borrar'); return; }
+  if(!confirm('¿Borrar las ' + list.length + ' venta' + (list.length===1?'':'s') + ' anulada' + (list.length===1?'':'s') + ' mostradas para liberar espacio?')) return;
+  list.forEach(s=> softDelete(sales, s.id));
+  save();
+  renderAnuladas();
+  renderVentasList();
+  toast(list.length + ' venta' + (list.length===1?'':'s') + ' anulada' + (list.length===1?'':'s') + ' borrada' + (list.length===1?'':'s'));
+});
 document.getElementById('btnAnuExportar').addEventListener('click', ()=>{
   const list = anuladasFiltradas();
   if(!list.length){ toast('No hay anulaciones para exportar'); return; }
@@ -6513,11 +6547,11 @@ function renderVentasList(){
   setTxt('ventasKpiCantSub', kpiAnuladas ? (kpiAnuladas + ' anulada' + (kpiAnuladas===1?'':'s')) : '');
   setTxt('ventasKpiEfLbl', 'Efectivo ' + sufijo);
   setTxt('ventasKpiEf', fmt(byMethod.efectivo));
-  setTxt('ventasKpiMpLbl', 'MP / Tarjeta ' + sufijo);
+  setTxt('ventasKpiMpLbl', 'MP / Naranja X ' + sufijo);
   setTxt('ventasKpiMp', fmt(byMethod.mp + byMethod.tarjeta));
   const mpParts = [];
-  if(byMethod.mp > 0 && byMethod.tarjeta > 0) mpParts.push('MP ' + fmt(byMethod.mp) + ' · Tarj ' + fmt(byMethod.tarjeta));
-  else if(byMethod.tarjeta > 0) mpParts.push('Tarjeta ' + fmt(byMethod.tarjeta));
+  if(byMethod.mp > 0 && byMethod.tarjeta > 0) mpParts.push('MP ' + fmt(byMethod.mp) + ' · NX ' + fmt(byMethod.tarjeta));
+  else if(byMethod.tarjeta > 0) mpParts.push('Naranja X ' + fmt(byMethod.tarjeta));
   if(byMethod.cuenta > 0) mpParts.push('Fiado ' + fmt(byMethod.cuenta));
   setTxt('ventasKpiMpSub', mpParts.join(' · '));
 
@@ -6565,7 +6599,7 @@ function renderVentasList(){
       const numBadge = s.voided
         ? `<span class="venta-num voided" title="Venta anulada">✕</span>`
         : `<span class="venta-num">#${nextNum--}</span>`;
-      const methodLabel = s.payments && s.payments.length>1 ? 'Mixto' : ({efectivo:'Efectivo', mp:'MP/Transf.', tarjeta:'Tarjeta', cuenta:'Fiado'}[s.paymentMethod]||s.paymentMethod);
+      const methodLabel = s.payments && s.payments.length>1 ? 'Mixto' : ({efectivo:'Efectivo', mp:'MP/Transf.', tarjeta:'Naranja X', cuenta:'Fiado'}[s.paymentMethod]||s.paymentMethod);
       const itemCount = Array.isArray(s.items) ? s.items.length : 0;
       htmlParts.push(`<div class="mgmt-row" data-id="${s.id}">
         ${numBadge}
@@ -6609,8 +6643,8 @@ function openVentaDetail(id){
   if(!s) return;
   ventaDetailId = id;
   const methodLabel = s.payments && s.payments.length>1
-    ? 'Mixto ('+s.payments.map(p=>({efectivo:'Efectivo', mp:'MP/Transf.', tarjeta:'Tarjeta', cuenta:'Fiado'}[p.method]+' '+fmt(p.amount))).join(' + ')+')'
-    : ({efectivo:'Efectivo', mp:'MP/Transf.', tarjeta:'Tarjeta', cuenta:'Fiado'}[s.paymentMethod]||s.paymentMethod);
+    ? 'Mixto ('+s.payments.map(p=>({efectivo:'Efectivo', mp:'MP/Transf.', tarjeta:'Naranja X', cuenta:'Fiado'}[p.method]+' '+fmt(p.amount))).join(' + ')+')'
+    : ({efectivo:'Efectivo', mp:'MP/Transf.', tarjeta:'Naranja X', cuenta:'Fiado'}[s.paymentMethod]||s.paymentMethod);
   const metaLines = [
     new Date(s.date).toLocaleString('es-AR'),
     'Pago: '+methodLabel,
@@ -6644,8 +6678,22 @@ function openVentaDetail(id){
   document.getElementById('ventaDevolverTotal').textContent = fmt(0);
   document.getElementById('btnAnularVenta').style.display = s.voided? 'none':'block';
   document.getElementById('btnConfirmDevolucion').style.display = s.voided? 'none':'block';
+  const btnDelVoided = document.getElementById('btnDeleteVoidedSale');
+  if(btnDelVoided) btnDelVoided.style.display = s.voided? 'block':'none';
   openModal('modalVentaDetail');
 }
+document.getElementById('btnDeleteVoidedSale').addEventListener('click', ()=>{
+  if(users.length && currentUser && currentUser.role!=='admin'){ toast('Solo un administrador puede borrar ventas anuladas'); return; }
+  const s = sales.find(x=>x.id===ventaDetailId);
+  if(!s || !s.voided) return;
+  if(!confirm('¿Borrar esta venta anulada (' + fmt(s.total||0) + ') para que no ocupe espacio?')) return;
+  softDelete(sales, s.id);
+  save();
+  closeModal('modalVentaDetail');
+  renderVentasList();
+  renderAnuladas();
+  toast('Venta anulada borrada');
+});
 function updateDevolucionTotal(){
   const s = sales.find(x=>x.id===ventaDetailId);
   if(!s) return;
@@ -6831,7 +6879,7 @@ function renderReportes(){
   document.getElementById('repGanancia').textContent = fmt(ganancia);
   if(document.getElementById('repMermas')) document.getElementById('repMermas').textContent = '-'+fmt(totalMermas);
   renderRepBars('repTopProductos', Object.values(prodQty).sort((a,b)=>b.revenue-a.revenue).slice(0,6).map(p=>({label:p.name, value:p.revenue, sub:p.qty.toFixed(2)+' vendidos'})));
-  const methodLabels = {efectivo:'Efectivo', mp:'MP/Transf.', tarjeta:'Tarjeta', cuenta:'Fiado'};
+  const methodLabels = {efectivo:'Efectivo', mp:'MP/Transf.', tarjeta:'Naranja X', cuenta:'Fiado'};
   renderRepBars('repMetodos', Object.entries(methodRevenue).filter(([,v])=>v>0).map(([k,v])=>({label:methodLabels[k]||k, value:v})));
   renderRepBars('repCategorias', Object.entries(catRevenue).sort((a,b)=>b[1]-a[1]).map(([k,v])=>({label:k, value:v})));
   renderRepBars('repCajeros', Object.entries(cashierRevenue).sort((a,b)=>b[1]-a[1]).map(([k,v])=>({label:k, value:v})));
@@ -8504,7 +8552,7 @@ document.getElementById('btnExportExcel').addEventListener('click', ()=>{
         filasCompras.push({
           Fecha: new Date(c.date).toLocaleString('es-AR'), Proveedor: c.supplier,
           Producto: i.productName, Cantidad: i.qty, 'Costo unitario': i.unitCost, Total: i.total,
-          'Pagado efectivo': c.paidEfectivo||0, 'Pagado MP': c.paidMp||0, 'Pagado tarjeta': c.paidTarjeta||0,
+          'Pagado efectivo': c.paidEfectivo||0, 'Pagado MP': c.paidMp||0, 'Pagado Naranja X': c.paidTarjeta||0,
           'Quedó a cuenta (de toda la compra)': debtTotal
         });
       });
@@ -9597,15 +9645,26 @@ function speakMpPayment(p){
   }catch(e){}
 }
 
+function isNaranjaXPayment(p){
+  if(!p) return false;
+  const txt = ((p.origen || '') + ' ' + (p.medio || '') + ' ' + (p.detalle || '')).toLowerCase();
+  return txt.indexOf('naranja') !== -1;
+}
+
 function showMpLiveBanner(p){
   const banner = document.getElementById('mpLiveBanner');
   if(!banner) return;
+  const esNx = isNaranjaXPayment(p);
+  banner.classList.toggle('theme-nx', esNx);
+  banner.classList.toggle('theme-mp', !esNx);
+  const titleEl = document.getElementById('mpBannerTitle');
+  if(titleEl) titleEl.textContent = esNx ? '✓ Ingresó en Naranja X' : '✓ Ingresó en Mercado Pago';
   const hora = p.fecha ? new Date(p.fecha).toLocaleTimeString('es-AR', { hour:'2-digit', minute:'2-digit', second:'2-digit' }) : '';
   document.getElementById('mpBannerTime').textContent = hora;
   document.getElementById('mpBannerAmount').textContent = fmt(p.monto);
   const meta = [
     p.pagador ? ('De: ' + p.pagador) : '',
-    p.medio || 'Mercado Pago',
+    p.medio || (esNx ? 'Naranja X' : 'Mercado Pago'),
     p.origen || ''
   ].filter(Boolean).join(' · ');
   document.getElementById('mpBannerMeta').textContent = meta;
@@ -9660,7 +9719,7 @@ function updateCheckoutMpVerifier(triggerFetch){
 
   if(!_mpBackendReady){
     box.className = 'mp-verifier wait';
-    titleEl.textContent = '⚠️ Avisos de Mercado Pago sin activar todavía';
+    titleEl.textContent = '⚠️ Avisos de Mercado Pago / Naranja X sin activar todavía';
     subEl.textContent = 'Actualizá Código.gs en tu Google Sheets (Más → Avisos de Mercado Pago) para verificar acreditaciones en vivo.';
     recEl.style.display = 'none';
     _mpMatchedPaymentId = null;
@@ -9685,7 +9744,11 @@ function updateCheckoutMpVerifier(triggerFetch){
   } else {
     _mpMatchedPaymentId = null;
     box.className = 'mp-verifier wait';
-    titleEl.textContent = '⏳ Todavía no ingresó ' + fmt(esperado) + ' en MP / Naranja X';
+    const repartido = document.getElementById('fPagoRepartido')?.checked;
+    const billeteraLbl = !repartido && selectedMethod === 'tarjeta'
+      ? 'Naranja X'
+      : (!repartido && selectedMethod === 'mp' ? 'Mercado Pago' : 'MP / Naranja X');
+    titleEl.textContent = '⏳ Todavía no ingresó ' + fmt(esperado) + ' en ' + billeteraLbl;
     subEl.textContent = 'No entregues la mercadería solo por una captura. Verificando automáticamente cada 4 segundos…';
   }
 
@@ -9745,7 +9808,7 @@ function renderMpAvisosScreen(){
   } else {
     pill.className = 'sh-status-pill ok';
     pill.textContent = isMpAlertsEnabled() ? 'Activo en vivo' : 'Pausado';
-    detail.textContent = 'Escuchando ingresos reales de tu cuenta (Mercado Pago y Naranja X). Cuando entre dinero, suena la caja y aparece un cartel verde arriba.';
+    detail.textContent = 'Escuchando ingresos reales (azul = Mercado Pago · naranja = Naranja X). Cuando entre dinero, suena la caja y salta el cartel arriba.';
     const bList = [];
     bList.push('<span class="sh-chip ' + (_mpConfig.apiActiva ? 'new' : '') + '">' + (_mpConfig.apiActiva ? '✓ API Mercado Pago (QR/Point)' : '○ API MP: falta MP_ACCESS_TOKEN') + '</span>');
     bList.push('<span class="sh-chip new">✓ Celular Android (MP / Naranja X)</span>');
@@ -9764,12 +9827,13 @@ function renderMpAvisosScreen(){
   listEl.innerHTML = _mpPayments.map(p => {
     const fechaTxt = p.fecha ? new Date(p.fecha).toLocaleString('es-AR', { day:'2-digit', month:'2-digit', hour:'2-digit', minute:'2-digit' }) : '';
     const usado = usedIds.has(p.id);
+    const esNx = isNaranjaXPayment(p);
     return '<div class="mp-pay-row">' +
       '<div style="min-width:0;">' +
         '<div style="font-weight:700; font-size:14px;">' + escapeHtml(p.pagador || 'Ingreso verificado') + '</div>' +
         '<div style="margin-top:3px;">' +
-          '<span class="mp-tag">' + escapeHtml(p.medio || 'Mercado Pago') + '</span>' +
-          '<span class="mp-tag">' + escapeHtml(p.origen || 'MP') + '</span>' +
+          '<span class="mp-tag ' + (esNx ? 'nx' : 'mp') + '">' + escapeHtml(p.medio || (esNx ? 'Naranja X' : 'Mercado Pago')) + '</span>' +
+          '<span class="mp-tag">' + escapeHtml(p.origen || (esNx ? 'Naranja X' : 'MP')) + '</span>' +
           (usado ? '<span class="mp-tag used">✓ Cobrado en caja</span>' : '') +
         '</div>' +
         '<div style="font-size:11.5px; color:var(--ink-soft); margin-top:3px;">' + escapeHtml(fechaTxt) + (p.detalle ? ' · ' + escapeHtml(p.detalle.slice(0, 70)) : '') + '</div>' +
