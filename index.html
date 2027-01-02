@@ -9613,7 +9613,7 @@ function updateCheckoutMpVerifier(triggerFetch){
   } else {
     _mpMatchedPaymentId = null;
     box.className = 'mp-verifier wait';
-    titleEl.textContent = '⏳ Todavía no ingresó ' + fmt(esperado) + ' en Mercado Pago';
+    titleEl.textContent = '⏳ Todavía no ingresó ' + fmt(esperado) + ' en MP / Naranja X';
     subEl.textContent = 'No entregues la mercadería solo por una captura. Verificando automáticamente cada 4 segundos…';
   }
 
@@ -9655,7 +9655,7 @@ function renderMpAvisosScreen(){
 
   const webhookInput = document.getElementById('fMpWebhookUrl');
   if(webhookInput && SYNC_URL){
-    webhookInput.value = SYNC_URL + '?key=' + encodeURIComponent(SYNC_SECRET) + '&action=notificacionMP&titulo={not_title}&texto={notification}';
+    webhookInput.value = SYNC_URL + '?key=' + encodeURIComponent(SYNC_SECRET) + '&action=notificacionMP&app={not_app_name}&titulo={not_title}&texto={notification}';
   }
 
   const pill = document.getElementById('mpStatusPill');
@@ -9668,16 +9668,16 @@ function renderMpAvisosScreen(){
   } else if(!_mpBackendReady){
     pill.className = 'sh-status-pill pending';
     pill.textContent = 'Falta actualizar Código.gs';
-    detail.textContent = 'Pegá el Codigo.gs actualizado en Apps Script y publicá una "Nueva versión" para activar los avisos de Mercado Pago.';
+    detail.textContent = 'Pegá el Codigo.gs actualizado en Apps Script y publicá una "Nueva versión" para activar los avisos de Mercado Pago / Naranja X.';
     badges.innerHTML = '';
   } else {
     pill.className = 'sh-status-pill ok';
     pill.textContent = isMpAlertsEnabled() ? 'Activo en vivo' : 'Pausado';
-    detail.textContent = 'Escuchando ingresos reales de tu cuenta. Cuando entre dinero, suena la caja y aparece un cartel verde arriba.';
+    detail.textContent = 'Escuchando ingresos reales de tu cuenta (Mercado Pago y Naranja X). Cuando entre dinero, suena la caja y aparece un cartel verde arriba.';
     const bList = [];
     bList.push('<span class="sh-chip ' + (_mpConfig.apiActiva ? 'new' : '') + '">' + (_mpConfig.apiActiva ? '✓ API Mercado Pago (QR/Point)' : '○ API MP: falta MP_ACCESS_TOKEN') + '</span>');
-    bList.push('<span class="sh-chip new">✓ Celular Android (MacroDroid listo)</span>');
-    bList.push('<span class="sh-chip ' + (_mpConfig.gmailActivo ? 'new' : '') + '">' + (_mpConfig.gmailActivo ? '✓ Mails MP (Gmail)' : '○ Gmail: opcional') + '</span>');
+    bList.push('<span class="sh-chip new">✓ Celular Android (MP / Naranja X)</span>');
+    bList.push('<span class="sh-chip ' + (_mpConfig.gmailActivo ? 'new' : '') + '">' + (_mpConfig.gmailActivo ? '✓ Mails MP / Naranja X (Gmail)' : '○ Gmail: opcional') + '</span>');
     if(_mpConfig.apiError) bList.push('<span class="sh-chip warn">⚠️ ' + escapeHtml(_mpConfig.apiError) + '</span>');
     badges.innerHTML = bList.join('');
   }
