@@ -1770,7 +1770,7 @@ function detectarMedioTextoMP_(texto, app) {
   if (low.indexOf('débito') !== -1 || low.indexOf('debito') !== -1) return 'Tarjeta débito' + sufijoApp;
   if (low.indexOf('crédito') !== -1 || low.indexOf('credito') !== -1) return 'Tarjeta crédito' + sufijoApp;
   if (low.indexOf('tarjeta') !== -1) return 'Tarjeta' + sufijoApp;
-  if (low.indexOf('transfer') !== -1 || low.indexOf('cvu') !== -1 || low.indexOf('alias') !== -1) return 'Transferencia' + sufijoApp;
+  if (low.indexOf('transfer') !== -1 || low.indexOf('transfir') !== -1 || low.indexOf('cvu') !== -1 || low.indexOf('alias') !== -1) return 'Transferencia' + sufijoApp;
   return appStr && appLow.indexOf('gmail') === -1 ? appStr : 'Mercado Pago';
 }
 
